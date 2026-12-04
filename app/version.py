@@ -1,7 +1,13 @@
 """Version of the site. Raise VERSION and add a line at the top of CHANGES with every update."""
-VERSION = "1.4.1"
-DATE = "19-11-2026"
+VERSION = "1.4.2"
+DATE = "04-12-2026"
 CHANGES = [
+    ("1.4.2", "04-12-2026", [
+        "Stand: bij een gelijke score delen spelers een plek, en de volgende speler krijgt nu het eerstvolgende nummer "
+        "(1, 2, 2, 3). Voorheen werd een nummer overgeslagen (1, 2, 2, 4), waardoor bijvoorbeeld plek 43 leek te ontbreken.",
+        "Uitslagen plakken: tekst achter een uitslag (\"A - B 3-1 lekker gewonnen!\", \"A 3-1 B (mooie pot)\") "
+        "wordt niet meer als naam van de tegenstander opgeslagen.",
+    ]),
     ("1.4.1", "19-11-2026", [
         "Uitslagen plakken: een teamnaam wordt alleen nog als hele woorden herkend (korte namen als A.I.). "
         "\"Glamour&Pain - A.I.\" werd gelezen als A.I. tegen A.I.; die wedstrijd staat nu goed.",

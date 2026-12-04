@@ -184,12 +184,13 @@ def alpha(name):
 
 
 def with_ranks(rows, key):
-    """Positions in an already sorted list: rows with the same key value share a position (1, 2, 2, 4)."""
+    """Positions in an already sorted list: rows with the same key value share a position, without gaps
+    (1, 2, 2, 3). Before 1.4.2 the next position was skipped (1, 2, 2, 4), so a number seemed to be missing."""
     prev, rank = object(), 0
     for i, r in enumerate(rows):
         k = key(r)
         if k != prev:
-            rank, prev = i + 1, k
+            rank, prev = rank + 1, k
         r["rank"] = rank
     return rows
 
@@ -477,6 +478,7 @@ _PEN = [
 ]
 _ET = re.compile(r"\(?\s*(?:\bn\.?\s*v\.?(?=\s|\)|$)|\bnv\b|\ba\.?e\.?t\.?(?=\s|\)|$)|na verlenging|verlenging|extra time)\s*\)?", re.I)
 _SCORE = re.compile(r"(\d+)\s*[-–:]\s*(\d+)")
+_COMMENT = re.compile(r"\s+[-–|]\s+|\s+//|\s*[(\[{]|[!?]")   # where a comment after the opponent starts
 _PREFIX = re.compile(r"^(?:\d+\s+(?=\d{1,2}[-./]\d{1,2}[-./]\d{2,4}\b))?(?:\d{1,2}[-./]\d{1,2}[-./]\d{2,4}\s+)?(?:\d{1,2}[:.]\d{2}\s+)?")
 
 
@@ -536,10 +538,14 @@ def parse_match_lines(text, state, active_ids):
             continue
         a_txt, b_txt = line[:m.start()], line[m.end():]
         ga_, gb_ = int(m.group(1)), int(m.group(2))
-        if not b_txt.strip():  # "Team A - Team B 2-1"
-            parts = re.split(r"\s+[-–]\s+|\s+vs\.?\s+|\s+tegen\s+", a_txt.strip())
-            if len(parts) == 2:
-                a_txt, b_txt = parts
+        parts = re.split(r"\s+[-–]\s+|\s+vs\.?\s+|\s+tegen\s+", a_txt.strip())
+        if len(parts) == 2 and all(p.strip() for p in parts):
+            # "Team A - Team B 2-1": both teams before the score, so anything after it is a comment
+            # (before: "A - B 3-1 lekker gewonnen!" saved "lekker gewonnen!" as the opponent)
+            a_txt, b_txt = parts
+        else:
+            # "Team A 2-1 Team B (mooie pot)" / "... Team B - wat een wedstrijd": cut the comment off
+            b_txt = _COMMENT.split(b_txt, maxsplit=1)[0]
         ta, a_name = _find_team(state, a_txt)
         tb, b_name = _find_team(state, b_txt)
         if not ta and not tb:
