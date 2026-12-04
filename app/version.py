@@ -1,7 +1,13 @@
 """Version of the site. Raise VERSION and add a line at the top of CHANGES with every update."""
-VERSION = "1.4.2"
+VERSION = "1.5"
 DATE = "04-12-2026"
 CHANGES = [
+    ("1.5", "04-12-2026", [
+        "Organisatie → Rondes: elke ronde kan worden verbeterd. De opgeslagen uitslagen staan klaar in het "
+        "invoerformulier; pas aan wat fout is (een uitslag, of een tegenstander met een opmerking erachter) en sla op.",
+        "Verbeter je een oudere ronde, dan worden de rondes erna automatisch opnieuw berekend. Verandert de correctie "
+        "wie er uitligt, dan moeten eerst de rondes erna worden verwijderd.",
+    ]),
     ("1.4.2", "04-12-2026", [
         "Stand: bij een gelijke score delen spelers een plek, en de volgende speler krijgt nu het eerstvolgende nummer "
         "(1, 2, 2, 3). Voorheen werd een nummer overgeslagen (1, 2, 2, 4), waardoor bijvoorbeeld plek 43 leek te ontbreken.",

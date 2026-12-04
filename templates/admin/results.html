@@ -1,13 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Uitslagen invoeren · Road to the Final{% endblock %}
 {% block content %}
+{% if edit_round is defined and edit_round %}
+<h2>Ronde {{ edit_round }} verbeteren</h2>
+<p class="lead">Hieronder staan de uitslagen van ronde {{ edit_round }} zoals ze zijn opgeslagen. Pas aan wat fout is (een uitslag, of een tegenstander met een opmerking erachter) en klik op Opslaan.{% if edit_round != state.last_round %} De rondes erna worden daarna opnieuw berekend.{% endif %} <a href="/admin#rondes">Annuleren</a></p>
+{% if edit_note %}<p class="warn">{{ edit_note }}</p>{% endif %}
+{% else %}
 <h2>Uitslagen van deze week</h2>
 <p class="lead">{% if mode == 'matches' %}Plak of typ de uitslagen van deze week (ronde {{ next_round }}). De site rekent met de puntentabel de punten per team uit, werkt de gemiddelden bij en schakelt elk team uit dat verloor.{% else %}Alternatief: heb je al het gemiddelde per team (positie / team / punten), plak dan die lijst en vink aan wie er is uitgeschakeld.{% endif %}</p>
 
+{% endif %}
+
+{% if not (edit_round is defined and edit_round) %}
 <div class="seg" role="tablist">
   <a role="tab" class="segbtn" aria-selected="{{ 'true' if mode == 'matches' else 'false' }}" href="/admin/results?mode=matches">Uitslagen</a>
   <a role="tab" class="segbtn" aria-selected="{{ 'true' if mode == 'paste' else 'false' }}" href="/admin/results?mode=paste">Gemiddelden per team (alternatief)</a>
 </div>
+{% endif %}
 
 {% if mode == 'paste' %}
 <form method="post" action="/admin/results/read">
@@ -44,6 +53,7 @@
 <p class="warn">De puntentabel gaat tot ronde 20, dus er valt niets meer in te voeren.</p>
 {% else %}
 <form method="post" action="/admin/results/paste-matches" class="panel">
+  {% if edit_round is defined and edit_round %}<input type="hidden" name="edit_round" value="{{ edit_round }}">{% endif %}
   <h2 style="margin-top:0">Alle uitslagen in één keer plakken</h2>
   <p class="hint">Eén wedstrijd per regel, bijvoorbeeld <code>The Fighting Hyenas 2-1 FC Xelcius</code>, <code>A.I. - Revival 1-1 (ns 4-3)</code> of <code>De Remmies 3-2 FCMF nv</code>, of zo uit Hattricks wedstrijdlijst gekopieerd: <code>1 11-11-2026 17:00 Buurtteam - The Fighting Hyenas 0 - 13</code> (nummer, datum en tijd worden overgeslagen). Die lijst zegt niet of er verlengd is: een gelijke stand wordt op strafschoppen gezet (vul de shoot-out in), pas verlenging zo nodig aan. Regels zonder een van onze teams worden overgeslagen. De regels hieronder worden ingevuld; controleer ze en klik op Publiceren.</p>
   <textarea name="text" spellcheck="false" aria-label="Uitslagen plakken" style="min-height:150px">{{ paste_text if paste_text is defined else '' }}</textarea>
@@ -58,6 +68,8 @@
 <p class="hint">Vul de eindstand in (na verlenging als die gespeeld is). Punten in ronde {{ next_round }}: winst {{ nl(BASE[next_round], 0) }}, doelpunten +501 voor en −500 tegen. {{ 'Doelpunten in de verlenging tellen mee.' if settings.et_goals == '1' else 'Doelpunten in de verlenging tellen niet mee: vul in hoeveel er in de verlenging vielen.' }} {{ 'Benutte strafschoppen tellen mee.' if settings.pen_goals == '1' else 'Strafschoppen in de shoot-out tellen niet mee.' }}</p>
 <form method="post" action="/admin/results/matches" id="matchForm"
       data-round="{{ next_round }}" data-base="{{ BASE[next_round] }}" data-et="{{ settings.et_goals }}" data-pen="{{ settings.pen_goals }}">
+  {% if edit_round is defined and edit_round %}<input type="hidden" name="edit_round" value="{{ edit_round }}">{% endif %}
+  {% if errors.get('_') %}<p class="warn">{{ errors['_'] }}</p>{% endif %}
   <datalist id="teamNames">{% for t in state.teams %}<option value="{{ t.name }}">{% endfor %}</datalist>
   <div class="mlist">
     {% for t in active %}{% set r = (rows or {}).get(t.id, {}) %}
@@ -81,7 +93,7 @@
     </div>
     {% endfor %}
   </div>
-  <div class="btnrow"><button class="btn primary" id="publishMatches">Ronde {{ next_round }} publiceren</button></div>
+  <div class="btnrow"><button class="btn primary" id="publishMatches">{% if edit_round is defined and edit_round %}Ronde {{ next_round }} opslaan{% else %}Ronde {{ next_round }} publiceren{% endif %}</button></div>
 </form>
 {% endif %}
 {% endif %}

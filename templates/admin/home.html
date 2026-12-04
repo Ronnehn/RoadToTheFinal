@@ -92,10 +92,13 @@
   </table></div>
 </div>
 
-<div class="panel">
+<div class="panel" id="rondes">
   <h2>Rondes</h2>
   {% if state.round_list %}
   <p>Ingevoerd: {% for r in state.round_list %}<a href="/?round={{ r }}">ronde {{ r }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>
+  <p>Uitslag verkeerd geplakt? Verbeter een ronde:
+    {% for r in state.round_list %}<a class="btn sm" href="/admin/results?round={{ r }}">Ronde {{ r }}</a> {% endfor %}
+    <br><span class="hint">Je ziet de opgeslagen uitslagen en kunt ze aanpassen. Verbeter je een oudere ronde, dan worden de rondes erna opnieuw berekend.</span></p>
   <form method="post" action="/admin/rounds/{{ state.last_round }}/delete" onsubmit="return confirm('Ronde {{ state.last_round }} en de uitschakelingen van die ronde verwijderen?')">
     <button class="btn sm danger">Ronde {{ state.last_round }} verwijderen</button> <span class="hint">Gebruik dit als je een ronde per ongeluk of fout hebt ingevoerd.</span>
   </form>

@@ -332,6 +332,65 @@ def save_round(state, rnd, avgs, outs, matches=None):
     db.execute_many(stmts)
 
 
+MATCH_FIELDS = ("gf", "ga", "dec", "etf", "eta", "pf", "pa")
+
+
+def editable_round(state, rnd):
+    """Can round rnd be corrected in the match form? Returns (ok, reason). The last round always can (it is simply
+    replaced). An older round only if it was entered as matches and every later round too, so the later rounds can
+    be recalculated from their own saved matches."""
+    if rnd not in state.rounds:
+        return False, f"Ronde {rnd} bestaat niet."
+    if rnd == state.last_round:
+        return True, ""
+    if rnd not in state.matches:
+        return False, (f"Ronde {rnd} is ingevoerd als lijst met gemiddelden, niet als uitslagen. "
+                       f"Verwijder de rondes erna en voer ronde {rnd} opnieuw in.")
+    later = [r for r in state.round_list if r > rnd and r not in state.matches]
+    if later:
+        return True, (f"Let op: ronde {', '.join(map(str, later))} is ingevoerd als lijst met gemiddelden. "
+                      f"Je kunt hier alleen de namen van tegenstanders verbeteren, geen uitslagen.")
+    return True, ""
+
+
+def only_names_changed(state, rnd, rows):
+    """True when the corrected round has the same scores as the saved one (only opponents' names differ)."""
+    saved = state.matches.get(rnd, {})
+    return set(saved) == set(rows) and all(
+        (saved[tid].get(k) if k != "dec" else (saved[tid].get(k) or "regular")) == r.get(k)
+        for tid, r in rows.items() for k in MATCH_FIELDS)
+
+
+def save_names(rnd, rows):
+    """Only the opponents' names of an entered round (no points change)."""
+    stmts = []
+    for tid, r in rows.items():
+        stmts.append(("UPDATE rtf_matches SET opp = ? WHERE round = ? AND team_id = ?", (r.get("opp") or "", rnd, tid)))
+        stmts.append(("UPDATE rtf_outs SET opp = ? WHERE round = ? AND team_id = ?", (r.get("opp") or "", rnd, tid)))
+    db.execute_many(stmts)
+
+
+def recalc_after(rnd, settings_):
+    """After round rnd was corrected: recalculate every later round from its saved matches, in order, so the
+    averages (and the standings) follow the correction."""
+    for r in [x for x in State().round_list if x > rnd]:
+        st = State()
+        prev = r - 1
+        avgs, outs, matches = {}, {}, {}
+        for t in st.active_after(prev):
+            tid = t["id"]
+            m = st.matches.get(r, {}).get(tid)
+            if not m:
+                continue
+            res = compute_match(m, r, st.rounds.get(prev, {}).get(tid), st.played.get(prev, {}).get(tid), settings_)
+            avgs[tid] = res["avg"]
+            matches[tid] = {**{k: m.get(k) for k in MATCH_FIELDS}, "opp": m.get("opp"), "points": res["points"]}
+            if res["lost"]:
+                outs[tid] = {"how": m.get("dec") or "regular", "opp": m.get("opp") or "", "score": f"{m['gf']}-{m['ga']}",
+                             "pens": f"{m['pf']}-{m['pa']}" if m.get("dec") == "penalties" else ""}
+        save_round(st, r, avgs, outs, matches)
+
+
 def match_text(m):
     """'13-0 tegen Buurtteam', '2-2 tegen A.I. (strafschoppen 4-3)', '1-2 tegen X na verlenging'."""
     if not m or m.get("gf") is None or m.get("ga") is None:

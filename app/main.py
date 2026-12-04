@@ -4,6 +4,7 @@ import sqlite3
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -649,8 +650,26 @@ def results_form(request: Request):
     mode = request.query_params.get("mode", "matches")
     if mode not in ("matches", "paste"):
         mode = "matches"
+    edit = _edit_round(s, request.query_params.get("round"))
+    if edit:
+        ok, note = game.editable_round(s, edit)
+        if not ok:
+            return RedirectResponse("/admin?msg=" + quote_plus(note) + "#rondes", 303)
+        rows = {tid: {**{k: m.get(k) for k in game.MATCH_FIELDS}, "opp": m.get("opp") or ""}
+                for tid, m in s.matches.get(edit, {}).items()}
+        return page(request, "admin/results.html", state=s, settings=st, mode="matches", parsed=None, text="",
+                    errors={}, rows=rows, next_round=edit, edit_round=edit, edit_note=note)
     return page(request, "admin/results.html", state=s, settings=st, mode=mode, parsed=None, text="",
                 errors={}, rows=None, next_round=s.last_round + 1 if s.last_round else 1)
+
+
+def _edit_round(s, value):
+    """The round being corrected (an existing round), or None for entering the next round."""
+    try:
+        r = int(value)
+    except (TypeError, ValueError):
+        return None
+    return r if r in s.rounds else None
 
 
 @app.post("/admin/results/read", response_class=HTMLResponse)
@@ -694,7 +713,8 @@ async def results_paste_matches(request: Request):
     form = await request.form()
     s = State()
     st = game.settings()
-    rnd = s.last_round + 1 if s.last_round else 1
+    edit = _edit_round(s, form.get("edit_round"))
+    rnd = edit or (s.last_round + 1 if s.last_round else 1)
     prev = rnd - 1 if (rnd - 1) in s.rounds else None
     active = s.active_after(prev) if prev else s.teams
     text = form.get("text") or ""
@@ -702,7 +722,7 @@ async def results_paste_matches(request: Request):
     missing = [t["name"] for t in active if t["id"] not in rows]
     return page(request, "admin/results.html", state=s, settings=st, mode="matches", parsed=None, text="",
                 errors={}, rows=rows, next_round=rnd, paste_text=text, paste_report={"read": len(rows), "unread": unread,
-                "notes": notes, "missing": missing})
+                "notes": notes, "missing": missing}, edit_round=edit, edit_note=game.editable_round(s, edit)[1] if edit else "")
 
 
 def _int(v):
@@ -718,7 +738,8 @@ async def results_matches(request: Request):
     form = await request.form()
     s = State()
     st = game.settings()
-    rnd = s.last_round + 1 if s.last_round else 1
+    edit = _edit_round(s, form.get("edit_round"))
+    rnd = edit or (s.last_round + 1 if s.last_round else 1)
     prev = rnd - 1 if (rnd - 1) in s.rounds else None
     active = s.active_after(prev) if prev else s.teams
     rows, errors, avgs, outs, matches = {}, {}, {}, {}, {}
@@ -738,8 +759,24 @@ async def results_matches(request: Request):
         if res["lost"]:
             outs[tid] = {"how": r["dec"], "opp": r["opp"], "score": f"{r['gf']}-{r['ga']}",
                          "pens": f"{r['pf']}-{r['pa']}" if r["dec"] == "penalties" else ""}
+    note = game.editable_round(s, edit)[1] if edit else ""
+    if edit and not errors and edit != s.last_round:
+        # an older round: the later rounds build on it
+        if game.only_names_changed(s, edit, rows):
+            game.save_names(edit, rows)
+            return RedirectResponse(f"/admin?msg=" + quote_plus(f"Ronde {edit}: namen van tegenstanders verbeterd.") + "#rondes", 303)
+        if note:
+            errors["_"] = "Alleen namen van tegenstanders kunnen hier worden verbeterd: " + note[len("Let op: "):]
+        elif set(outs) != {tid for tid, o in s.outs.items() if o["round"] == edit}:
+            errors["_"] = (f"Met deze correctie verandert wie er in ronde {edit} uitligt. Dan kloppen de rondes erna niet meer: "
+                           f"verwijder eerst die rondes (vanaf de laatste) en voer ze daarna opnieuw in.")
     if errors:
         return page(request, "admin/results.html", state=s, settings=st, mode="matches", parsed=None, text="",
-                    errors=errors, rows=rows, next_round=rnd)
+                    errors=errors, rows=rows, next_round=rnd, edit_round=edit, edit_note=note)
     game.save_round(s, rnd, avgs, outs, matches)
+    if edit and edit != s.last_round:
+        game.recalc_after(edit, st)
+        return RedirectResponse(f"/admin?msg=" + quote_plus(f"Ronde {edit} verbeterd; de rondes erna zijn opnieuw berekend.") + "#rondes", 303)
+    if edit:
+        return RedirectResponse(f"/admin?msg=" + quote_plus(f"Ronde {edit} verbeterd.") + "#rondes", 303)
     return RedirectResponse(f"/?round={rnd}", 303)
