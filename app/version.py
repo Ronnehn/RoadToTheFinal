@@ -1,7 +1,10 @@
 """Version of the site. Raise VERSION and add a line at the top of CHANGES with every update."""
-VERSION = "1.5"
-DATE = "04-12-2026"
+VERSION = "1.5.1"
+DATE = "06-12-2026"
 CHANGES = [
+    ("1.5.1", "06-12-2026", [
+        "Gelijke scores delen een plek en daarna wordt doorgeteld: 40, 41, 41, 43.",
+    ]),
     ("1.5", "04-12-2026", [
         "Organisatie → Rondes: elke ronde kan worden verbeterd. De opgeslagen uitslagen staan klaar in het "
         "invoerformulier; pas aan wat fout is (een uitslag, of een tegenstander met een opmerking erachter) en sla op.",

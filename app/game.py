@@ -184,13 +184,13 @@ def alpha(name):
 
 
 def with_ranks(rows, key):
-    """Positions in an already sorted list: rows with the same key value share a position, without gaps
-    (1, 2, 2, 3). Before 1.4.2 the next position was skipped (1, 2, 2, 4), so a number seemed to be missing."""
+    """Positions in an already sorted list: rows with the same key value share a position and the next
+    position counts on (40, 41, 41, 43), as the organisers asked in 1.5.1. (1.4.2 to 1.5 counted without gaps.)"""
     prev, rank = object(), 0
     for i, r in enumerate(rows):
         k = key(r)
         if k != prev:
-            rank, prev = rank + 1, k
+            rank, prev = i + 1, k
         r["rank"] = rank
     return rows
 
