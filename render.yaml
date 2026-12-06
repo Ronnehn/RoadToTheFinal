@@ -1,0 +1,24 @@
+# Render Blueprint for Road to the Final (its own web service, next to your portfolio).
+services:
+  - type: web
+    name: road-to-the-final
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_USERS
+        sync: false                # organiser accounts: name1:password1;name2:password2
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: CHPP_CONSUMER_KEY
+        sync: false                # Hattrick CHPP app key (Hattrick → CHPP → My applications)
+      - key: CHPP_CONSUMER_SECRET
+        sync: false

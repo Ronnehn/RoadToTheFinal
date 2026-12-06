@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block chip %}
+{% if state.round_list %}
+<form class="round-chip" method="get" action="/teams">
+  <label for="roundSel">Stand na</label>
+  <input type="hidden" name="order" value="{{ order }}">
+  <select id="roundSel" name="round" onchange="this.form.submit()">
+    {% for r in state.round_list %}<option value="{{ r }}" {% if r == rnd %}selected{% endif %}>Ronde {{ r }}</option>{% endfor %}
+  </select>
+</form>
+{% else %}{{ super() }}{% endif %}
+{% endblock %}
+{% block content %}
+<h2>{% if rnd %}Teams na ronde {{ rnd }}{% else %}De 24 bekerteams{% endif %}</h2>
+<p class="lead">Het gemiddelde per wedstrijd van elk team telt mee in de score van de spelers.{% if hide %} Hoeveel spelers elk team kozen, zie je na de deadline.{% endif %}
+{% if rnd %}{% if order == 'cup' %}Eerst de teams die nog in de beker liggen, dan de uitgeschakelde teams (hoe later uitgeschakeld, hoe hoger), elk op gemiddelde.{% elif order in ('group', 'name') %}Pos is de plaats op gemiddelde.{% endif %} Teams met hetzelfde gemiddelde delen een plaats en staan op alfabet.{% endif %}</p>
+{% if rnd %}<div class="toolbar"><span class="muted">Volgorde:</span>
+  <div class="seg" role="group" aria-label="Volgorde van de teams">{% for k, label in orders.items() %}<a class="segbtn" href="/teams?round={{ rnd }}&amp;order={{ k }}" aria-selected="{{ 'true' if order == k else 'false' }}">{{ label }}</a>{% endfor %}</div>
+</div>{% endif %}
+<div class="tablebox"><table class="teams">
+  <thead><tr><th>Pos</th><th></th><th>Team</th><th>Groep</th><th>Beker</th><th class="r">Deze ronde</th><th class="r">Gemiddelde</th>{% if not hide %}<th>Gekozen door</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for t in rows %}
+    {% set o = state.outs.get(t.id) if rnd and state.is_out(t.id, rnd) else None %}
+    {% set p = prev.get(t.id) %}
+    <tr class="{{ 'is-out' if o }}">
+      <td class="pos num">{{ t.rank if rnd else '' }}</td>
+      <td>{% if p %}{% if p.rank > t.rank %}<span class="move up">▲{{ p.rank - t.rank }}</span>{% elif p.rank < t.rank %}<span class="move down">▼{{ t.rank - p.rank }}</span>{% else %}<span class="move same">–</span>{% endif %}{% endif %}</td>
+      <td><div class="tm">{{ crest(t, o is not none) }}<span><b>{{ t.name }}</b>{% if o %}<br><span class="out-note">{{ out_text(o) }}</span>{% endif %}</span></div></td>
+      <td><span class="poule-tag">{{ t.grp }}</span></td>
+      <td>{% if o %}<span class="badge out">Uit R{{ o.round }}</span>{% else %}<span class="badge in">In</span>{% endif %}</td>
+      <td class="r num">{% if p and p.pts is not none and t.pts is not none and not (o and o.round < rnd) %}{% set g = t.pts - p.pts %}{{ '' if g < 0 else '+' }}{{ nl(g) }}{% else %}—{% endif %}</td>
+      <td class="r num"><b>{{ nl(t.pts) if t.pts is not none else '—' }}</b></td>
+      {% if not hide %}{% set n = state.picked_by(t.id)|length %}
+      <td><div style="display:flex;align-items:center;gap:8px"><div class="bar" style="width:70px"><i style="width:{{ (n / state.entries|length * 100) if state.entries else 0 }}%"></i></div><span class="num">{{ n }}</span></div></td>{% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Hattrick · Road to the Final{% endblock %}
+{% block content %}
+{% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
+<h2 style="margin:0 0 6px">Hattrick (CHPP)</h2>
+<p class="lead">Koppel één keer met Hattrick en vul per team het Hattrick-ID in. Daarna haal je elke week de bekeruitslagen op bij <a href="/admin/results">Uitslagen invoeren</a>.</p>
+<div class="panel" id="hattrick">
+  <h2>Koppeling</h2>
+  {% if not chpp.configured %}
+  <p class="warn">De CHPP-sleutels ontbreken. Zet <code>CHPP_CONSUMER_KEY</code> en <code>CHPP_CONSUMER_SECRET</code> bij de Environment-variabelen op Render (Hattrick → CHPP → Mijn applicaties) en deploy opnieuw.</p>
+  {% elif chpp.connected %}
+  <p><span class="okc">Gekoppeld met Hattrick</span>{% if chpp.user %} door {{ chpp.user }}{% endif %}{% if chpp.since %} op {{ chpp.since }}{% endif %}. Bij <a href="/admin/results">Uitslagen invoeren</a> staat nu de knop <b>Ophalen uit Hattrick</b>.</p>
+  <form method="post" action="/admin/chpp/disconnect" onsubmit="return confirm('Koppeling met Hattrick verwijderen?')"><button class="btn sm danger">Koppeling verwijderen</button></form>
+  {% else %}
+  <p>Koppel één keer met je Hattrick-account. Daarna haalt de site elke week de bekeruitslagen van onze teams op; jij controleert ze en publiceert.</p>
+  <a class="btn primary" href="/admin/chpp/connect" style="text-decoration:none">Koppelen met Hattrick</a>
+  {% endif %}
+  {% if chpp.configured %}
+  <form method="post" action="/admin/chpp/teams" style="margin-top:14px">
+    <h3 class="subhead">Hattrick-ID per team</h3>
+    <p class="hint">Het nummer uit de teamlink op Hattrick (<code>…/Club/?TeamID=<b>123456</b></code>). Met <b>Opslaan en controleren</b> wordt de naam op Hattrick vergeleken met de naam hier.</p>
+    <div class="tablebox" style="border:0"><table class="plain">
+      <tbody>{% for t in state.teams %}
+        <tr><td style="width:40px"><span class="poule-tag">{{ t.grp }}</span></td>
+          <td><div class="tm">{{ crest(t) }}<span>{{ t.name }}</span></div></td>
+          <td><input type="text" inputmode="numeric" name="ht_{{ t.id }}" value="{{ t.ht_id or '' }}" placeholder="TeamID" aria-label="Hattrick-ID van {{ t.name }}"
+                     style="width:120px;border:1px solid var(--line);background:var(--panel-2);border-radius:8px;padding:5px 8px"></td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    <div class="field" style="max-width:320px;margin:10px 0">
+      <label for="cup_level">Welke beker</label>
+      <select id="cup_level" name="cup_level">
+        <option value="1" {{ 'selected' if settings.chpp_cup_level in (none, '', '1') }}>Landelijke beker</option>
+        <option value="2" {{ 'selected' if settings.chpp_cup_level == '2' }}>Challenger-beker</option>
+        <option value="3" {{ 'selected' if settings.chpp_cup_level == '3' }}>Troostbeker</option>
+      </select>
+    </div>
+    <div class="btnrow"><button class="btn">Opslaan</button>{% if chpp.connected %} <button class="btn primary" name="check" value="1">Opslaan en controleren</button>{% endif %}</div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

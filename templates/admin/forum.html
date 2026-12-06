@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Forumtabellen · Road to the Final{% endblock %}
+{% block chip %}
+{% if state.round_list %}
+<form class="round-chip" method="get" action="/admin/forum">
+  <label for="roundSel">Tabellen na</label>
+  <select id="roundSel" name="round" onchange="this.form.submit()">
+    {% for r in state.round_list %}<option value="{{ r }}" {% if r == rnd %}selected{% endif %}>Ronde {{ r }}</option>{% endfor %}
+  </select>
+</form>
+{% else %}{{ super() }}{% endif %}
+{% endblock %}
+{% block content %}
+<h2>Forumtabellen</h2>
+<p class="lead">Kant-en-klare Hattrick-forumcode. Kopieer een blok en plak het direct in je forumbericht.</p>
+{% if not rnd %}
+<p class="hint">Voer eerst een ronde in; dan verschijnen de standen hier.</p>
+{% endif %}
+<form method="post" action="/admin/forum/limit" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px">
+  <label for="forumLimit"><b>Max. tekens per forumbericht</b></label>
+  <input id="forumLimit" type="number" name="forum_limit" min="200" max="100000" step="100" value="{{ forum_limit }}" style="width:110px">
+  <input type="hidden" name="round" value="{{ rnd or '' }}">
+  <button class="btn sm" type="submit">Opslaan</button>
+  <span class="hint">Langere tabellen worden automatisch over meerdere berichten verdeeld (regelovergangen tellen voor 2).</span>
+</form>
+{% if rnd or picks %}
+{% set blocks = [('Stand spelers', players, 'fPlayers', 280), ('Stand teams', teams, 'fTeams', 280), ('Uitgeschakeld deze ronde', kos, 'fKos', 160), ('Keuzes per speler', picks, 'fPicks', 280)] %}
+{% include "_forumblocks.html" %}
+{% endif %}
+{% endblock %}

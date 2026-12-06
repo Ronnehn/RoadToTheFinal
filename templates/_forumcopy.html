@@ -1,0 +1,3 @@
+{% set forum_limit = forum_limit_now() %}
+{% set blocks = [('Stand spelers', split_forum(forum_players), 'fPlayers', 260), ('Stand teams', split_forum(forum_teams), 'fTeams', 260), ('Uitgeschakeld deze ronde', split_forum(forum_kos), 'fKos', 140)] %}
+{% include "_forumblocks.html" %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Over · Road to the Final{% endblock %}
+{% block content %}
+<h2>Over Road to the Final</h2>
+<p class="lead">Road to the Final is een voorspelspel rond de Hattrick-beker. Je kiest zes teams en volgt ze week na week op hun weg naar de finale. Hoe verder en hoe overtuigender je teams winnen, hoe hoger je in de stand komt.</p>
+
+<div class="rules">
+  <div class="rule"><b>Kiezen</b>Kies uit elk van de zes groepen één team. Geen twee spelers mogen dezelfde zes hebben, dus wees origineel.</div>
+  <div class="rule"><b>Punten</b>Elke bekerwedstrijd levert punten op volgens de ronde en de uitslag, plus 501 per doelpunt voor en −500 per doelpunt tegen. Een team scoort zijn gemiddelde per wedstrijd.</div>
+  <div class="rule"><b>Je score</b>De som van de gemiddelden van je zes teams, gedeeld door zes. Een uitgeschakeld team houdt zijn gemiddelde, maar scoort niet meer.</div>
+  <div class="rule"><b>Elke week</b>Na elke bekerronde worden de uitslagen verwerkt en verschijnt een nieuwe stand, ook als forumtabel.</div>
+</div>
+
+<div class="panel" style="margin-top:22px">
+  <h2>Uitslagen uit Hattrick</h2>
+  <p>De uitslagen komen rechtstreeks uit Hattrick via CHPP, de officiële koppeling voor applicaties van derden. De organisatie controleert elke ronde voordat die wordt gepubliceerd. Meer over welke gegevens we gebruiken staat in de <a href="/privacy">privacyverklaring</a>.</p>
+</div>
+
+<div class="panel">
+  <h2>Wie</h2>
+  <p>Een fanproject van en voor Hattrick-spelers, gemaakt door {{ maker }}. Vragen, ideeën of een fout gezien? Mail naar <a href="mailto:{{ email }}">{{ email }}</a>. {{ contact }}</p>
+</div>
+
+<p class="hint">Versie {{ VERSION }} ({{ VERSION_DATE }}). Hattrick is een merk van Hattrick Ltd. Road to the Final is een onafhankelijk fanproject en niet verbonden aan Hattrick Ltd.</p>
+{% endblock %}

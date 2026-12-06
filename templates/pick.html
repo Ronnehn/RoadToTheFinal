@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Teams kiezen · Road to the Final{% endblock %}
+{% block content %}
+{% if not picks_open and not is_admin %}
+  <h2>De inschrijving is gesloten</h2>
+  <p class="lead">De deadline was {{ deadline_label }}. Volg het spel via de <a href="/">stand</a>.</p>
+{% else %}
+  {% if editing %}
+  <h2>Teams wijzigen: {{ editing.name }}</h2>
+  <p class="lead">Wijzigen kan tot {{ deadline_label }}, zolang niemand anders precies dezelfde zes teams heeft. De huidige teams staan aangevinkt. <a href="/pick/new">Annuleren</a></p>
+  {% else %}
+  <h2>Teams kiezen</h2>
+  <p class="lead">Kies uit elk van de zes groepen één team. Elke speler heeft een andere combinatie van zes. Is die al bezet, dan zie je welke teams je kunt wisselen om hem uniek te maken.{% if self_signup %} Met je pincode kun je je teams tot de deadline wijzigen. Al ingeschreven? <a href="/pick/change">Mijn teams wijzigen</a>{% endif %}</p>
+  {% endif %}
+  {% if is_admin %}<div class="notice">Organisatie: {% if editing %}je wijzigt de inzending van {{ editing.name }}.{% else %}je voegt een speler toe{% if not picks_open %} na de deadline{% endif %}.{% if self_signup %} De pincode is optioneel; zonder pincode kan alleen de organisatie de inzending wijzigen.{% endif %}{% endif %}</div>{% endif %}
+  {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
+
+  <form method="post" action="/pick" id="pickForm">
+    <div class="poules">
+      {% for g in GROUPS %}
+      <fieldset class="poule" data-g="{{ g }}" style="margin:0">
+        <legend class="sr">Groep {{ g }}</legend>
+        <h3>Groep {{ g }} <small class="gstate">kies 1</small></h3>
+        {% for t in state.teams if t.grp == g %}{% set gone = state.is_out(t.id, state.last_round) %}
+        <label class="opt {{ 'blocked' if gone }}" data-t="{{ t.id }}">
+          <input type="radio" name="g{{ g }}" value="{{ t.id }}" class="sr" {% if form.get('g' ~ g) == t.id %}checked{% endif %} {% if gone %}disabled{% endif %}>
+          {{ crest(t, gone, 'md') }}
+          <span style="min-width:0"><b>{{ t.name }}</b><span class="num">{% if gone %}Uit de beker{% elif state.last_round %}{{ nl(state.rounds[state.last_round].get(t.id, 0)) }} gem.{% else %}Groep {{ g }}{% endif %}</span></span>
+          <span class="flag">{% if gone %}uit{% endif %}</span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+    </div>
+
+    <div class="pickbar">
+      <label for="pname" class="sr">Naam</label>
+      <input id="pname" name="name" placeholder="Naam (of Hattrick-team)" autocomplete="name" maxlength="40" value="{{ form.get('name', '') }}" required {% if editing and not is_admin %}readonly{% endif %}>
+      <label for="ppin" class="sr">Pincode</label>
+      <input id="ppin" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" style="flex:0 1 150px"
+             placeholder="{{ 'Nieuwe pincode (optioneel)' if editing or is_admin else 'Kies een pincode (4–8 cijfers)' }}" {% if not editing and not is_admin %}required{% endif %}>
+      <button type="button" class="btn" id="randomPick" title="Vul de open groepen met willekeurige teams die samen een vrije combinatie zijn">🎲 Willekeurig</button>
+      <button type="button" class="btn" id="clearPick">Wissen</button>
+      <button type="submit" class="btn primary" id="submitPick" disabled>{{ 'Wijzigingen opslaan' if editing else 'Zes teams opslaan' }}</button>
+      <div class="status info" id="status">0 van 6 gekozen.</div>
+      <div class="swaps" id="swaps" hidden></div>
+    </div>
+  </form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const form = document.getElementById('pickForm');
+if (form) {
+  const GROUPS = {{ GROUPS|tojson }};
+  const initialSwaps = {{ (avail.swaps if avail else {})|tojson }};
+  const statusEl = document.getElementById('status'), swapsEl = document.getElementById('swaps'), submit = document.getElementById('submitPick');
+  let seq = 0;
+
+  const picks = () => Object.fromEntries(GROUPS.map(g => [g, (form.querySelector(`input[name="g${g}"]:checked`) || {}).value || null]));
+
+  function paint(data) {
+    const p = picks(), missing = GROUPS.filter(g => !p[g]);
+    form.querySelectorAll('.opt').forEach(o => {
+      const inp = o.querySelector('input');
+      o.setAttribute('aria-pressed', inp.checked);
+      const blocked = data && data.blocked.includes(+o.dataset.t) && !inp.disabled;
+      o.classList.toggle('blocked', inp.disabled || blocked);
+      if (!inp.disabled) o.querySelector('.flag').textContent = blocked ? 'bezet' : '';
+    });
+    form.querySelectorAll('.poule').forEach(f => {
+      const done = !!p[f.dataset.g];
+      f.classList.toggle('done', done);
+      f.querySelector('.gstate').textContent = done ? '✓ gekozen' : 'kies 1';
+    });
+    swapsEl.hidden = true; swapsEl.innerHTML = '';
+    if (missing.length) {
+      statusEl.className = 'status info';
+      statusEl.textContent = `${6 - missing.length} van 6 gekozen. Nog open: groep ${missing.join(', ')}.` + (missing.length === 1 && data && data.blocked.length ? ' Teams met “bezet” zouden een bestaande combinatie kopiëren.' : '');
+      submit.disabled = true;
+    } else if (data && data.free === false) {
+      statusEl.className = 'status bad';
+      statusEl.textContent = '✕ Iemand heeft precies deze zes teams al. Wissel één team. Nog beschikbaar:';
+      const s = data.swaps;
+      swapsEl.innerHTML = Object.keys(s).map(g => `<div class="sw"><b>Groep ${g}:</b> ${s[g].map(t => `<button type="button" data-g="${g}" data-t="${t.id}">${t.name.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}</button>`).join('')}</div>`).join('');
+      swapsEl.hidden = false;
+      submit.disabled = true;
+    } else if (data && data.free) {
+      statusEl.className = 'status ok';
+      statusEl.textContent = '✓ Niemand anders heeft deze combinatie.';
+      submit.disabled = false;
+    } else {
+      statusEl.className = 'status info'; statusEl.textContent = 'Controleren…'; submit.disabled = true;
+    }
+  }
+
+  async function check() {
+    const p = picks(), n = GROUPS.filter(g => p[g]).length, my = ++seq;
+    if (n < 5) { paint(null); return; }
+    paint(null);
+    try {
+      const r = await fetch('/api/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ picks: p }) });
+      const data = await r.json();
+      if (my === seq) paint(data);
+    } catch (e) {
+      statusEl.className = 'status bad'; statusEl.textContent = 'Controleren lukte niet. Check je verbinding en probeer opnieuw.';
+    }
+  }
+
+  form.addEventListener('change', e => { if (e.target.type === 'radio') check(); });
+  swapsEl.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const inp = form.querySelector(`input[name="g${b.dataset.g}"][value="${b.dataset.t}"]`);
+    if (inp) { inp.checked = true; check(); }
+  });
+  document.getElementById('randomPick').addEventListener('click', async () => {
+    try {
+      const r = await fetch('/api/random', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ picks: picks() }) });
+      const data = await r.json();
+      if (data.error) { statusEl.className = 'status bad'; statusEl.textContent = data.error; return; }
+      for (const g of GROUPS) { const inp = form.querySelector(`input[name="g${g}"][value="${data.picks[g]}"]`); if (inp) inp.checked = true; }
+      check();
+    } catch (e) { statusEl.className = 'status bad'; statusEl.textContent = 'Willekeurig kiezen lukte niet. Check je verbinding.'; }
+  });
+  document.getElementById('clearPick').addEventListener('click', () => { form.querySelectorAll('input[type=radio]').forEach(i => i.checked = false); check(); });
+  form.addEventListener('submit', e => { if (submit.disabled) e.preventDefault(); else submit.disabled = true; });
+  check();
+}
+</script>
+{% endblock %}

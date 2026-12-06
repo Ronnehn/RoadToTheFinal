@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Privacy · Road to the Final{% endblock %}
+{% block content %}
+<h2>Privacyverklaring</h2>
+<p class="lead">Road to the Final is een kleine bekervoorspelling voor Hattrick-spelers, gemaakt door en voor de community. We bewaren zo weinig mogelijk en verkopen of delen niets. Hieronder staat precies wat er wordt opgeslagen en waarom.</p>
+
+<div class="panel">
+  <h2>Wat we bewaren</h2>
+  <ul>
+    <li><b>Je inzending</b>: de naam waaronder je meedoet (meestal je Hattrick- of forumnaam) en je zes gekozen teams. Die zijn na de deadline voor iedereen zichtbaar in de stand; dat is het spel.</li>
+    <li><b>Een pincode</b>, alleen als je zelf inschrijft: we bewaren hem versleuteld (gehasht), zodat niemand, ook de organisatie niet, hem kan teruglezen.</li>
+    <li><b>Bekeruitslagen en teamgegevens</b>: teamnamen, Hattrick-team-ID's, uitslagen, verlenging en strafschoppen van de teams in het spel. Dit is openbare Hattrick-informatie.</li>
+    <li><b>Logo's</b> van de deelnemende teams, door de organisatie geüpload.</li>
+  </ul>
+  <p class="hint">We vragen je geen e-mailadres, echte naam, wachtwoord van Hattrick of betaalgegevens.</p>
+</div>
+
+<div class="panel">
+  <h2>Hattrick en CHPP</h2>
+  <p>Deze site is een goedgekeurde CHPP-applicatie: hij gebruikt de officiële Hattrick-koppeling om bekeruitslagen op te halen. Alleen de organisatie koppelt haar eigen Hattrick-account, met <b>alleen leesrechten</b>. Spelers hoeven nooit in te loggen bij Hattrick via deze site.</p>
+  <ul>
+    <li>Je Hattrick-wachtwoord komt nooit bij ons: inloggen gebeurt op Hattrick zelf.</li>
+    <li>De site bewaart alleen het toegangsbewijs (token) van die koppeling, afgeschermd in de database, en gebruikt het uitsluitend om uitslagen te lezen.</li>
+    <li>De koppeling is altijd in te trekken: door de organisatie op deze site, of op Hattrick bij je accountinstellingen onder de CHPP-applicaties.</li>
+  </ul>
+</div>
+
+<div class="panel">
+  <h2>Cookies</h2>
+  <p>We gebruiken één functionele cookie (een sessiecookie). Die onthoudt bijvoorbeeld de gekozen sortering op de pagina Teams, en of de organisatie is ingelogd. Er zijn <b>geen</b> advertenties, geen trackers en geen analysediensten. Daarom vragen we ook niet om toestemming voor cookies.</p>
+</div>
+
+<div class="panel">
+  <h2>Waar de gegevens staan</h2>
+  <ul>
+    <li>De site draait bij <b>Render</b> en de database bij <b>Turso</b>. Zij verwerken de gegevens alleen om de site te laten werken.</li>
+    <li>Het lettertype wordt geladen van <b>Google Fonts</b>; daarbij ziet Google je IP-adres, zoals bij elke website die Google Fonts gebruikt.</li>
+  </ul>
+</div>
+
+<div class="panel">
+  <h2>Hoe lang</h2>
+  <p>Inzendingen en uitslagen blijven bewaard zolang het seizoen loopt en daarna als uitslagenarchief. Wil je dat je naam eerder verdwijnt, vraag het dan: we halen hem weg of vervangen hem.</p>
+</div>
+
+<div class="panel">
+  <h2>Jouw rechten</h2>
+  <p>Je mag altijd vragen welke gegevens we van je hebben, ze laten verbeteren of laten verwijderen (de AVG/GDPR geeft je dat recht). Zo'n verzoek handelen we zo snel mogelijk af, uiterlijk binnen een maand.</p>
+  <p><b>Contact:</b> mail naar <a href="mailto:{{ email }}">{{ email }}</a>. {{ contact }}</p>
+</div>
+
+<p class="hint">Hattrick is een merk van Hattrick Ltd. Road to the Final is een onafhankelijk fanproject en niet verbonden aan Hattrick Ltd. · Laatst bijgewerkt: 4 december 2026.</p>
+{% endblock %}
