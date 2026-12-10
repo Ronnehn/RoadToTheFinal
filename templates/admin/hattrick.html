@@ -4,6 +4,7 @@
 {% if msg %}<div class="notice">{{ msg }}</div>{% endif %}
 <h2 style="margin:0 0 6px">Hattrick (CHPP)</h2>
 <p class="lead">Koppel één keer met Hattrick en vul per team het Hattrick-ID in. Daarna haal je elke week de bekeruitslagen op bij <a href="/admin/results">Uitslagen invoeren</a>.</p>
+{% if chpp.connected %}<p><a class="btn" href="/admin/hattrick/test" style="text-decoration:none">Hattrick testen</a> <span class="hint">Haal een ronde op en vergelijk die met wat er gepubliceerd is, zonder iets op te slaan.</span></p>{% endif %}
 <div class="panel" id="hattrick">
   <h2>Koppeling</h2>
   {% if not chpp.configured %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Hattrick testen · Road to the Final{% endblock %}
+{% block content %}
+<h2 style="margin:0 0 6px">Hattrick testen</h2>
+<p class="lead">Haal een ronde op uit Hattrick en vergelijk die met wat er gepubliceerd is. <b>Er wordt niets opgeslagen</b>: dit is alleen om te zien wat de knop <i>Ophalen uit Hattrick</i> zou invullen. <a href="/admin/hattrick">Terug naar Hattrick</a></p>
+
+{% if error %}<div class="notice">{{ error }}</div>{% endif %}
+
+<form method="post" action="/admin/hattrick/test" class="panel" style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+  <div class="field" style="margin:0">
+    <label for="round">Ronde</label>
+    <select id="round" name="round">
+      {% for r in choices %}<option value="{{ r }}" {{ 'selected' if r == rnd }}>Ronde {{ r }}{% if r not in state.rounds %} (nog niet ingevoerd){% endif %}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="btn primary">Test ophalen</button>
+  {% if not chpp.connected %}<span class="warn">Nog niet gekoppeld met Hattrick.</span>{% endif %}
+</form>
+
+{% if result is not none %}
+<div class="panel">
+  <h2 style="margin-top:0">Ronde {{ rnd }}</h2>
+  <p>
+    {% if published %}
+    <span class="okc">{{ counts.same }} hetzelfde</span> ·
+    <span class="{{ 'warn' if counts.diff else 'hint' }}">{{ counts.diff }} anders</span> ·
+    <span class="{{ 'warn' if counts.missing else 'hint' }}">{{ counts.missing }} niet gevonden</span>
+    {% else %}
+    Deze ronde is nog niet gepubliceerd, dus er is niets om mee te vergelijken. Hieronder staat wat de knop zou invullen.
+    {% endif %}
+  </p>
+  <div class="tablebox"><table class="plain">
+    <thead><tr><th>Team</th><th>Gepubliceerd</th><th>Uit Hattrick</th><th></th></tr></thead>
+    <tbody>
+    {% for l in result %}
+      <tr>
+        <td><div class="tm">{{ crest(l.team) }}<span>{{ l.team.name }}</span></div></td>
+        <td>{% if l.pub %}{{ l.pub_text }} <span class="hint">vs {{ l.pub.opp }}</span>{% else %}<span class="hint">–</span>{% endif %}</td>
+        <td>{% if l.row %}{{ l.row_text }} <span class="hint">vs {{ l.row.opp }} · {{ l.row.date }}</span>{% else %}<span class="warn">{{ l.rec.error }}</span>{% endif %}
+          {% for n in l.rec.notes %}<br><span class="hint">{{ n }}</span>{% endfor %}</td>
+        <td style="white-space:nowrap">{% if l.verdict == 'same' %}<span class="okc">✓ zelfde</span>{% elif l.verdict == 'diff' %}<span class="warn">≠ anders</span>{% elif l.verdict == 'missing' %}<span class="warn">niet gevonden</span>{% else %}<span class="hint">nieuw</span>{% endif %}</td>
+      </tr>
+      {% if l.rec.cups or l.rec.summary %}
+      <tr><td colspan="4" style="padding-top:0">
+        <details><summary class="hint" style="cursor:pointer">Details uit Hattrick{% if l.team.ht_id %} (TeamID {{ l.team.ht_id }}){% endif %}</summary>
+          <div style="font-size:.85rem;margin:6px 0 10px">
+          {% if l.rec.cups %}
+            <b>Bekerwedstrijden dit seizoen</b>
+            <table class="plain" style="margin:4px 0 8px">
+              <tbody>{% for c in l.rec.cups %}
+                <tr {% if l.rec.match_id == c.id %}style="font-weight:600"{% endif %}><td>{{ c.date[:16] }}</td><td>{{ 'thuis' if c.home else 'uit' }} vs {{ c.opp }}</td>
+                  <td>{% if c.gf is not none %}{{ c.gf }}-{{ c.ga }}{% endif %}</td><td>{{ c.status }}</td>
+                  <td class="hint">beker {{ c.level }}{% if c.level_index %}/{{ c.level_index }}{% endif %} · <a href="https://www.hattrick.org/Club/Matches/Match.aspx?matchID={{ c.id }}" target="_blank" rel="noopener">wedstrijd {{ c.id }}</a></td></tr>
+              {% endfor %}</tbody>
+            </table>
+          {% endif %}
+          {% if l.rec.summary %}
+            <b>Doelpunten</b>: {% for g in l.rec.summary.goals %}{{ g.min }}' {{ 'wij' if g.ours else 'zij' }}{% if g.part %} (deel {{ g.part }}){% endif %}{{ ', ' if not loop.last }}{% else %}geen{% endfor %}<br>
+            <b>Gebeurtenissen vanaf minuut 89</b>: {% for e in l.rec.summary.late_events %}{{ e.min }}' type {{ e.type }} {{ 'wij' if e.ours else 'zij' }}{% if e.part %} (deel {{ e.part }}){% endif %}{{ ', ' if not loop.last }}{% else %}geen{% endfor %}
+          {% endif %}
+          </div>
+        </details>
+      </td></tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="btnrow" style="margin-top:12px">
+    <button type="button" class="btn" id="dl">Download testresultaat (JSON)</button>
+    <span class="hint">Stuur dit bestand door als er iets niet klopt: dan is precies te zien wat Hattrick terugstuurde. Er staan geen wachtwoorden of sleutels in.</span>
+  </div>
+  <script type="application/json" id="diag">{{ export | tojson }}</script>
+  <script>
+    document.getElementById('dl').addEventListener('click', function () {
+      var blob = new Blob([document.getElementById('diag').textContent], {type: 'application/json'});
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'hattrick-test-ronde-{{ rnd }}.json';
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+  </script>
+</div>
+{% endif %}
+{% endblock %}

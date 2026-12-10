@@ -41,6 +41,18 @@ class CHPPError(Exception):
     pass
 
 
+def _short(e):
+    """A readable one-line version of an error from Hattrick (it sometimes sends a whole HTML page)."""
+    import re
+    text = str(e)
+    code = re.search(r"code (\d{3})", text)
+    if code and code.group(1) == "401":
+        return "Hattrick weigert de sleutels (401). Kloppen CHPP_CONSUMER_KEY en CHPP_CONSUMER_SECRET op Render?"
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:200] + ("…" if len(text) > 200 else "")
+
+
 # ---------- configuration & token storage ----------
 def configured():
     return bool(CONSUMER_KEY and CONSUMER_SECRET)
@@ -63,7 +75,10 @@ def status():
 
 
 def _session(token=None, secret=None, **kw):
-    from requests_oauthlib import OAuth1Session
+    try:
+        from requests_oauthlib import OAuth1Session
+    except ImportError:
+        raise CHPPError("De bibliotheek requests-oauthlib ontbreekt op de server. Staat die in requirements.txt?")
 
     if not configured():
         raise CHPPError("De CHPP-sleutels ontbreken (CHPP_CONSUMER_KEY en CHPP_CONSUMER_SECRET op Render).")
@@ -78,7 +93,7 @@ def start_auth(callback_url):
     try:
         tok = oauth.fetch_request_token(REQUEST_TOKEN_URL, timeout=TIMEOUT)
     except Exception as e:
-        raise CHPPError(f"Hattrick gaf geen request token ({e}). Klopt de callback-URL in je CHPP-instellingen?")
+        raise CHPPError(f"Hattrick gaf geen request token: {_short(e)}")
     return oauth.authorization_url(AUTHORIZE_URL), tok["oauth_token"], tok["oauth_token_secret"]
 
 
@@ -88,11 +103,12 @@ def finish_auth(request_token, request_secret, verifier, user=""):
     try:
         tok = oauth.fetch_access_token(ACCESS_TOKEN_URL, timeout=TIMEOUT)
     except Exception as e:
-        raise CHPPError(f"Hattrick gaf geen access token ({e}). Probeer opnieuw te koppelen.")
+        raise CHPPError(f"Hattrick gaf geen access token: {_short(e)} Probeer opnieuw te koppelen.")
     _set("token", tok["oauth_token"])
     _set("secret", tok["oauth_token_secret"])
     _set("user", user)
-    _set("since", datetime.now().strftime("%d-%m-%Y %H:%M"))
+    from zoneinfo import ZoneInfo
+    _set("since", datetime.now(ZoneInfo("Europe/Amsterdam")).strftime("%d-%m-%Y %H:%M"))
 
 
 def disconnect():
@@ -115,7 +131,7 @@ def fetch(file, **params):
     try:
         r = _session(token, secret).get(API_URL, params=params, timeout=TIMEOUT)
     except Exception as e:
-        raise CHPPError(f"Hattrick is niet bereikbaar ({e}).")
+        raise CHPPError(f"Hattrick is niet bereikbaar ({_short(e)}).")
     if r.status_code == 401:
         raise CHPPError("Hattrick weigert de koppeling (ingetrokken?). Koppel opnieuw via het menu → Hattrick.")
     if r.status_code != 200:
@@ -152,19 +168,20 @@ def team_name(ht_id):
 
 # ---------- turning matches into result rows ----------
 def cup_matches(matches_root, ht_id, cup_level=1):
-    """The cup matches of one team, oldest first, as dicts."""
+    """The cup matches of one team, oldest first, as dicts. cup_level=None keeps every cup."""
     out = []
     for m in matches_root.iter("Match"):
         if _int(m, "MatchType") != CUP_MATCH:
             continue
-        if cup_level and _int(m, "CupLevel") not in (None, 0, cup_level):
+        level = _int(m, "CupLevel")
+        if cup_level and level not in (None, 0, cup_level):
             continue
         home, away = _int(m, "HomeTeam/HomeTeamID"), _int(m, "AwayTeam/AwayTeamID")
         if ht_id not in (home, away):
             continue
         is_home = home == ht_id
         out.append({"id": _int(m, "MatchID"), "date": m.findtext("MatchDate") or "", "status": m.findtext("Status") or "",
-                    "home": is_home,
+                    "home": is_home, "level": level, "level_index": _int(m, "CupLevelIndex"),
                     "opp": m.findtext("AwayTeam/AwayTeamName" if is_home else "HomeTeam/HomeTeamName") or "",
                     "gf": _int(m, "HomeGoals" if is_home else "AwayGoals"),
                     "ga": _int(m, "AwayGoals" if is_home else "HomeGoals")})
@@ -221,57 +238,94 @@ def row_from_details(details_root, ht_id, opp=""):
     return {"opp": opp[:60], "gf": gf, "ga": ga, "dec": dec, "etf": etf, "eta": eta, "pf": pf, "pa": pa}, notes
 
 
-def fetch_round(teams, used_ids=(), cup_level=1):
-    """Fetch the latest finished cup match for each team.
+def details_summary(details_root, ht_id):
+    """What the test page shows about one match: every goal, and the events from minute 89 on
+    (extra time and the shoot-out), so we can see how Hattrick reported them."""
+    match = details_root.find("Match")
+    if match is None:
+        return {}
+    goals = [{"min": _int(g, "ScorerMinute"), "part": _int(g, "MatchPart"), "ours": _int(g, "ScorerTeamID") == ht_id}
+             for g in match.iter("Goal")]
+    late = [{"type": _int(ev, "EventTypeID"), "min": _int(ev, "Minute"), "part": _int(ev, "MatchPart"),
+             "ours": _int(ev, "SubjectTeamID") == ht_id}
+            for ev in match.iter("Event") if (_int(ev, "Minute", 0) or 0) >= 89]
+    return {"goals": goals, "late_events": late, "added_minutes": _int(match, "AddedMinutes")}
 
-    teams: list of team dicts (id, name, ht_id) still in the cup.
-    used_ids: Hattrick match IDs already stored for earlier rounds (skipped, so a week is never counted twice).
-    Returns (rows, match_ids, notes, missing): rows/match_ids keyed by our team id.
+
+def _norm(name):
+    return " ".join("".join(ch.lower() if ch.isalnum() else " " for ch in (name or "")).split())
+
+
+def inspect_team(t, used=(), cup_level=1, already=None, detail=False):
+    """Everything about one team's latest cup match. The button and the test page both use this.
+
+    already: {"round": n, "opp": name, "gf": x, "ga": y} = the team's match in the last entered round when that
+    round has no Hattrick match IDs (typed or pasted). If Hattrick's latest match is that same match, it is skipped.
+    Returns a dict with: row, match_id, notes, error, and (detail=True) cups and summary.
     """
-    used = {int(x) for x in used_ids if x}
-    rows, match_ids, notes, missing = {}, {}, [], []
-
-    def one_team(t):
-        if not t.get("ht_id"):
-            return t, None, None, ["geen Hattrick-ID ingevuld"]
+    rec = {"team": t, "row": None, "match_id": None, "notes": [], "error": None, "cups": [], "summary": {}}
+    if not t.get("ht_id"):
+        rec["error"] = "geen Hattrick-ID ingevuld"
+        return rec
+    try:
         ht_id = int(t["ht_id"])
-        cups = cup_matches(fetch("matches", teamID=ht_id, isYouth="false"), ht_id, cup_level)
-        done = [m for m in cups if m["status"].upper() == "FINISHED" and m["id"] not in used]
+        root = fetch("matches", teamID=ht_id, isYouth="false")
+        if detail:
+            rec["cups"] = cup_matches(root, ht_id, None)
+        cups = cup_matches(root, ht_id, cup_level)
+        if not cups:
+            rec["error"] = ("geen bekerwedstrijden gevonden" if not rec["cups"] and detail
+                            else "geen bekerwedstrijden van deze beker gevonden (klopt 'Welke beker'?)")
+            return rec
+        done = [m for m in cups if m["status"].upper() == "FINISHED" and m["id"] not in set(used)]
         if not done:
-            return t, None, None, ["geen nieuwe gespeelde bekerwedstrijd gevonden"]
+            rec["error"] = "geen nieuwe gespeelde bekerwedstrijd gevonden"
+            return rec
         m = done[-1]
-        row, n = row_from_details(fetch("matchdetails", matchID=m["id"], sourceSystem="hattrick", matchEvents="true"),
-                                  ht_id, m["opp"])
+        if already and _norm(already.get("opp")) == _norm(m["opp"]) and (already.get("gf"), already.get("ga")) == (m["gf"], m["ga"]):
+            rec["error"] = (f"de laatste gespeelde bekerwedstrijd ({m['date'][:10]} tegen {m['opp']}) "
+                            f"staat al in ronde {already['round']}")
+            return rec
+        details = fetch("matchdetails", matchID=m["id"], sourceSystem="hattrick", matchEvents="true")
+        row, notes = row_from_details(details, ht_id, m["opp"])
         if row["dec"] == "penalties" and row["pf"] is None:
-            # who went through? a later (upcoming) cup match means they won
             later = [c for c in cups if c["date"] > m["date"]]
-            n.append("door naar de volgende ronde" if later else "lijkt uitgeschakeld (geen volgende bekerwedstrijd)")
+            notes.append("door naar de volgende ronde" if later else "lijkt uitgeschakeld (geen volgende bekerwedstrijd)")
         row["date"] = m["date"][:16]
-        return t, row, m["id"], n
+        rec.update(row=row, match_id=m["id"], notes=notes)
+        if detail:
+            rec["summary"] = details_summary(details, ht_id)
+            rec["chosen"] = m
+    except CHPPError as e:
+        rec["error"] = str(e)
+    except Exception as e:   # never let one team break the whole fetch
+        rec["error"] = f"onverwachte fout ({type(e).__name__}: {str(e)[:120]})"
+    return rec
 
+
+def inspect_round(teams, used_ids=(), cup_level=1, already=None, detail=False):
+    """inspect_team for every team, 6 at a time. already: {team_id: {...}} (see inspect_team)."""
+    used = {int(x) for x in used_ids if x}
+    already = already or {}
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = list(pool.map(_safe(one_team), teams))
+        return list(pool.map(lambda t: inspect_team(t, used, cup_level, already.get(t["id"]), detail), teams))
+
+
+def fetch_round(teams, used_ids=(), cup_level=1, already=None):
+    """For the button: rows to fill the Uitslagen form.
+    Returns (rows, match_ids, notes, missing): rows/match_ids keyed by our team id."""
+    rows, match_ids, notes, missing = {}, {}, [], []
     dates = {}
-    for t, row, mid, n in results:
-        if row is None:
+    for rec in inspect_round(teams, used_ids, cup_level, already):
+        t = rec["team"]
+        if rec["row"] is None:
             missing.append(t["name"])
-            notes += [f"{t['name']}: {x}" for x in n]
+            notes.append(f"{t['name']}: {rec['error']}")
             continue
-        rows[t["id"]], match_ids[t["id"]] = row, mid
-        dates.setdefault(row["date"][:10], []).append(t["name"])
-        notes += [f"{t['name']}: {x}" for x in n]
+        rows[t["id"]], match_ids[t["id"]] = rec["row"], rec["match_id"]
+        dates.setdefault(rec["row"]["date"][:10], []).append(t["name"])
+        notes += [f"{t['name']}: {x}" for x in rec["notes"]]
     if len(dates) > 1:
         notes.append("Let op: niet alle wedstrijden zijn op dezelfde dag gespeeld ("
                      + "; ".join(f"{d}: {len(v)} teams" for d, v in sorted(dates.items())) + "). Controleer de ronde.")
     return rows, match_ids, notes, missing
-
-
-def _safe(fn):
-    def run(t):
-        try:
-            return fn(t)
-        except CHPPError as e:
-            return t, None, None, [str(e)]
-        except Exception as e:   # never let one team break the whole fetch
-            return t, None, None, [f"onverwachte fout ({type(e).__name__})"]
-    return run

@@ -56,7 +56,7 @@
 <form method="post" action="/admin/results/chpp" class="panel">
   {% if edit_round is defined and edit_round %}<input type="hidden" name="edit_round" value="{{ edit_round }}">{% endif %}
   <h2 style="margin-top:0">Ophalen uit Hattrick</h2>
-  <p class="hint">Haalt voor elk team dat nog in de beker ligt de laatst gespeelde bekerwedstrijd op, met verlenging en strafschoppen. Wedstrijden die al bij een eerdere ronde horen worden overgeslagen. Er wordt niets opgeslagen: controleer de regels hieronder en klik op Publiceren.</p>
+  <p class="hint">Haalt voor elk team dat nog in de beker ligt de laatst gespeelde bekerwedstrijd op, met verlenging en strafschoppen. Wedstrijden die al bij een eerdere ronde horen worden overgeslagen. Er wordt niets opgeslagen: controleer de regels hieronder en klik op Publiceren. Eerst proberen? <a href="/admin/hattrick/test">Hattrick testen</a>.</p>
   <div class="btnrow"><button class="btn primary">Uitslagen ronde {{ next_round }} ophalen</button></div>
   {% if paste_report is defined and paste_report and paste_report.source == 'hattrick' %}
   <p style="margin:10px 0 0"><span class="{{ 'okc' if not paste_report.missing else 'warn' }}">{{ paste_report.read }} teams ingevuld uit Hattrick.</span>

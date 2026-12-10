@@ -815,11 +815,93 @@ async def results_matches(request: Request):
 
 
 # ---- Hattrick CHPP ----
+@app.get("/admin/hattrick/test", response_class=HTMLResponse)
+@app.post("/admin/hattrick/test", response_class=HTMLResponse)
+async def chpp_test(request: Request):
+    """Test page: fetch a round from Hattrick and compare it with what is published. Saves nothing."""
+    require_admin(request)
+    s, st = State(), game.settings()
+    choices = list(s.round_list) + [s.last_round + 1 if s.last_round else 1]
+    ctx = {"active_tab": "hattrick", "state": s, "chpp": chpp.status(), "choices": choices, "result": None,
+           "rnd": s.last_round or 1}
+    if request.method == "POST":
+        form = await request.form()
+        try:
+            rnd = int(form.get("round") or 0)
+        except ValueError:
+            rnd = 0
+        rnd = rnd if rnd in choices else (s.last_round or 1)
+        ctx["rnd"] = rnd
+        if not ctx["chpp"]["connected"]:
+            ctx["error"] = "Nog niet gekoppeld met Hattrick."
+            return page(request, "admin/hattrick_test.html", **ctx)
+        prev = rnd - 1 if (rnd - 1) in s.rounds else None
+        active = s.active_after(prev) if prev else s.teams
+        used = [m.get("ht_match_id") for r, ms in s.matches.items() if r != rnd for m in ms.values()]
+        try:
+            level = int(st.get("chpp_cup_level") or 1)
+        except ValueError:
+            level = 1
+        recs = chpp.inspect_round(active, used, level, _already_entered(s, rnd - 1), detail=True)
+        published = s.matches.get(rnd) or {}
+        lines, counts = [], {"same": 0, "diff": 0, "missing": 0}
+        for rec in recs:
+            t = rec["team"]
+            pub = published.get(t["id"])
+            if rec["row"] is None:
+                verdict = "missing"
+            elif pub is None:
+                verdict = "new"
+            else:
+                verdict = "same" if _same_result(rec["row"], pub) else "diff"
+            if verdict in counts:
+                counts[verdict] += 1
+            lines.append({"team": t, "pub": pub, "pub_text": _score_text(pub), "row": rec["row"],
+                          "row_text": _score_text(rec["row"]), "verdict": verdict, "rec": rec})
+        order = {"diff": 0, "missing": 1, "new": 2, "same": 3}
+        lines.sort(key=lambda x: (order[x["verdict"]], x["team"]["grp"], x["team"]["name"]))
+        export = {"round": rnd, "cup_level": level, "version": VERSION, "published": bool(published),
+                  "teams": [{"team": l["team"]["name"], "ht_id": l["team"].get("ht_id"), "verdict": l["verdict"],
+                             "published": {k: (l["pub"] or {}).get(k) for k in ("opp", "gf", "ga", "dec", "etf", "eta", "pf", "pa")} if l["pub"] else None,
+                             "hattrick": l["row"], "match_id": l["rec"]["match_id"], "error": l["rec"]["error"],
+                             "notes": l["rec"]["notes"], "cups": l["rec"]["cups"], "details": l["rec"]["summary"]}
+                            for l in lines]}
+        ctx.update(result=lines, counts=counts, published=bool(published), export=export)
+    return page(request, "admin/hattrick_test.html", **ctx)
+
+
 @app.get("/admin/hattrick", response_class=HTMLResponse)
 def chpp_page(request: Request):
     require_admin(request)
     return page(request, "admin/hattrick.html", active_tab="hattrick", state=State(), settings=game.settings(),
                 chpp=chpp.status(), msg=request.query_params.get("msg"))
+
+
+def _already_entered(s, rnd):
+    """The matches of round rnd that were typed or pasted (no Hattrick match ID), per team, so a fetch for the
+    next round does not pick them up again."""
+    out = {}
+    for tid, m in (s.matches.get(rnd) or {}).items():
+        if not m.get("ht_match_id"):
+            out[tid] = {"round": rnd, "opp": m.get("opp") or "", "gf": m.get("gf"), "ga": m.get("ga")}
+    return out
+
+
+def _score_text(r):
+    """2-1, 2-1 nv, 1-1 (ns 4-3): how a result line reads on the site."""
+    if not r or r.get("gf") is None or r.get("ga") is None:
+        return ""
+    t = f"{r['gf']}-{r['ga']}"
+    if r.get("dec") == "extra":
+        t += " nv"
+    elif r.get("dec") == "penalties":
+        t += f" (ns {r['pf']}-{r['pa']})" if r.get("pf") is not None and r.get("pa") is not None else " (ns ?)"
+    return t
+
+
+def _same_result(a, b):
+    keys = ["gf", "ga", "dec"] + (["pf", "pa"] if (a or {}).get("dec") == "penalties" else [])
+    return all((a or {}).get(k) == (b or {}).get(k) for k in keys)
 
 
 def _chpp_callback(request):
@@ -910,7 +992,7 @@ async def results_from_chpp(request: Request):
         level = int(st.get("chpp_cup_level") or 1)
     except ValueError:
         level = 1
-    rows, match_ids, notes, missing = chpp.fetch_round(active, used, level)
+    rows, match_ids, notes, missing = chpp.fetch_round(active, used, level, _already_entered(s, rnd - 1))
     for tid, mid in match_ids.items():
         rows[tid]["ht_match_id"] = mid
     return page(request, "admin/results.html", state=s, settings=st, mode="matches", parsed=None, text="",

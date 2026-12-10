@@ -1,7 +1,14 @@
 """Version of the site. Raise VERSION and add a line at the top of CHANGES with every update."""
-VERSION = "1.6.2"
-DATE = "06-12-2026"
+VERSION = "1.6.3"
+DATE = "09-12-2026"
 CHANGES = [
+    ("1.6.3", "09-12-2026", [
+        "Ophalen uit Hattrick werkt weer: een bibliotheek die de koppeling nodig heeft ontbrak op de server.",
+        "Nieuw: Hattrick testen (menu → Hattrick). Haal een ronde op en vergelijk die met wat er gepubliceerd is, "
+        "zonder iets op te slaan. Met een downloadbaar testresultaat.",
+        "Ophalen slaat een wedstrijd over die al in de vorige (geplakte) ronde staat.",
+        "Duidelijkere foutmeldingen van Hattrick, en de koppeltijd staat in Nederlandse tijd.",
+    ]),
     ("1.6.2", "06-12-2026", [
         "Het CHPP-logo is nu scherp op elk scherm (vectorversie).",
     ]),

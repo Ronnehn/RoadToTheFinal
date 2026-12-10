@@ -1,8 +1,9 @@
-# Versions the app is tested with. Render installs exactly these, so online works the same as locally.
-nicegui==3.18.0
-pandas==3.0.5
-numpy==2.5.3
-scipy==1.18.1
-openpyxl==3.1.5
-requests==2.34.2
-libsql
+fastapi>=0.115
+uvicorn[standard]>=0.30
+jinja2>=3.1
+python-multipart>=0.0.9
+itsdangerous>=2.2
+libsql>=0.1
+tzdata>=2024.1
+openpyxl>=3.1
+requests-oauthlib>=1.3
