@@ -1305,8 +1305,31 @@ GENERIC_SE_CHANCES = 0.5
 GENERIC_SE_CONVERSION = 0.48
 
 
+# nickarana's Simulator v5.1 (simulator!Z2, lkup_simul BH:BI and GI:GM; Dec 2026): without the Counter tactic the share
+# of the other team's missed chances that becomes a counter depends on your number of defenders (wing-backs + central
+# defenders), plus a little for each Technical defender. 4 defenders = the 6% used before (HTPL with specialties off).
+COUNTER_SHARE_BY_DEFENDERS = {2: 0.01811151629709544, 3: 0.0365751074826953, 4: 0.06023157725062461,
+                              5: 0.07463683687321625}
+COUNTER_SHARE_TECH_DEF = {0: 0.0, 1: 0.0067072225666460015, 2: 0.008844876969144643, 3: 0.010731556106633603,
+                          4: 0.012073000619962804, 5: 0.013079084004959702}
+
+
+def counter_share_for_formation(formation, n_tech_def=0):
+    """'3-5-2' -> the counter share for 3 defenders; None when the formation is unknown (then the 6% stays)."""
+    try:
+        n_def = int(str(formation).strip().split('-')[0])
+    except (ValueError, AttributeError):
+        return None
+    if n_def not in COUNTER_SHARE_BY_DEFENDERS:
+        return None
+    return COUNTER_SHARE_BY_DEFENDERS[n_def] + COUNTER_SHARE_TECH_DEF.get(min(int(n_tech_def or 0), 5), 0.0)
+
+
 def counter_share_without_tactic(tac):
-    return 0.0 if tac.get('NO_EXTRAS') else COUNTER_SHARE_NO_TACTIC
+    if tac.get('NO_EXTRAS'):
+        return 0.0
+    share = tac.get('CA_SHARE')          # from the formation (number of defenders), when known
+    return COUNTER_SHARE_NO_TACTIC if share is None else share
 
 
 # HT Prediction Lab's possession special event ("C-A"): also with specialties on and no specialists it stays, so its

@@ -171,15 +171,27 @@ def simulate(ts, tc, matches, model=None):
 
 
 @ui.page('/tstc')
-def tstc_page():
+def tstc_page(tab: str = '', ts: float = None):
     apply_theme()
     user = require_login()
     if not user:
         return
     render_sidebar(user, '/tstc')
 
-    with ui.column().classes('w-full max-w-5xl mx-auto p-4'):
+    with ui.column().classes('w-full max-w-5xl mx-auto p-4') as tstc_col:
         page_title('/tstc')
+        # Two tabs (Dec 2026): the match plan, and the team spirit calculator (midfield effect, after the match,
+        # training intensity, removing players), which used to be a tab of the Lineup Simulator.
+        from shell import tt3_tabs
+        _parts = {}
+
+        def _show(key):
+            for k, c in _parts.items():
+                c.set_visibility(k == key)
+        tab_sel = tt3_tabs([('plan', '📅 ' + tr('Match plan'), 'tab-tstc-plan'),
+                            ('midfield', '🧠 ' + tr('Team spirit and confidence'), 'tab-tstc-midfield')],
+                           _show, aria='Team spirit sections', start='midfield' if tab == 'midfield' else 'plan')
+        _first = len(tstc_col.default_slot.children)
 
         with tt_card('Team spirit & confidence now'):
             with ui.row().classes('gap-4 items-end'):
@@ -351,3 +363,29 @@ def tstc_page():
         ts_in.on_value_change(lambda e: render_whatif())
         tc_in.on_value_change(lambda e: render_whatif())
         calculate()
+
+        plan_part = ui.column().classes('w-full p-0 gap-4')
+        for _c in list(tstc_col.default_slot.children)[_first:]:
+            if _c is not plan_part:
+                _c.move(plan_part)
+        with ui.column().classes('w-full p-0') as mid_part:
+            from page_lineup import ts_calculator
+            from shell import _split_icon
+
+            def _hdr(title, sub_label=None):
+                _ic, _tx = _split_icon(title)
+                with ui.element('div').classes('w-full px-4 pt-3 pb-2 tt-chead'):
+                    with ui.row().classes('items-center gap-3 no-wrap'):
+                        if _ic:
+                            ui.html(f'<span class="tt-cbadge">{_ic}</span>')
+                        ui.label(_tx).classes('tt-ctitle')
+                    if sub_label is not None:
+                        return ui.label(sub_label).classes('text-xs').style('color: var(--tt-sub, #DCE6F0);')
+                return None
+            # 'use as team spirit' in the calculator also sets the team spirit of the match plan tab
+            ts_calculator({'apply': lambda v: ts_in.set_value(round(float(v), 2))},
+                          float(ts) if ts is not None else float(ts_in.value or 5.0), _hdr)
+        _parts.update(plan=plan_part, midfield=mid_part)
+        if ts is not None:
+            ts_in.set_value(round(float(ts), 2))
+        tab_sel(tab_sel.buttons and ('midfield' if tab == 'midfield' else 'plan'))

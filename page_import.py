@@ -396,6 +396,9 @@ def _solve_scale(fn, target, lo=0.05, hi=3.0):
     return (lo + hi) / 2, False
 
 
+KEEPER_DE_FROM_WAGE = 0.5    # keepers: share of defending from the wage, the rest from similar real keepers
+
+
 def auto_estimate(vals, missing, ref_df=None):
     """One player at a time on the whole server, and the memory handed back afterwards (see ht_engine.SOLVE_LOCK)."""
     from ht_engine import SOLVE_LOCK, trim_memory
@@ -498,6 +501,17 @@ def _auto_estimate(vals, missing, ref_df=None):
                     exclude_player=(vals.get('PlayerID'), vals.get('Speler')))
                 skills = {sk: round(float(res[0][sk]), 3) for sk in EDIT_SKILL_FIELDS}
                 how = 'Auto-Solver option 1'
+                if pos == 'K':
+                    # Keepers: TSI gives the keeper skill well (75 real keepers: 0.12 off), but defending only gets
+                    # what is left of the wage and was 2.2 levels off. Half of it from the 20 most similar real keepers:
+                    # 1.96 off, and the lean down -0.67 -> -0.27 (Dec 2026; 30y keeper at home: 15.0 -> 13.2).
+                    try:
+                        import ht_extras as _HXk
+                        _kp = _HXk.similar_profile(ref_df, 'K', age, tsi, wage, bool(_f(vals.get('Foreign'), 0)))
+                        if _kp and _kp.get('DE'):
+                            skills['DE'] = round(KEEPER_DE_FROM_WAGE * skills['DE'] + (1 - KEEPER_DE_FROM_WAGE) * float(_kp['DE']), 3)
+                    except Exception:
+                        pass
         elif tsi > 0 or wage > 0:
             # Only TSI or only wage: profile shape fitted to whichever is known.
             ps = profile_shape_solution(pos, age, days, spec, form, cond, tsi, wage,
@@ -2157,7 +2171,7 @@ def import_page():
                     # what's still left, also when you come back later (the import is kept as a draft): one click each
                     with ui.row().classes('gap-2 items-center flex-wrap'):
                         _wage_btn = ui.button('', on_click=lambda: state['portal_wages'](
-                            None, only={int(r.get('PlayerID') or 0) for r in state['rows'] if 'Loon' in missing_set(r)})) \
+                            None, mode='both', only={int(r.get('PlayerID') or 0) for r in state['rows'] if 'Loon' in missing_set(r)})) \
                             .props('outline dense no-caps sm')
                         # (the Portal pages open in the tab this click opens, as with step 1)
                         _wage_btn.on('click', js_handler='() => { const u = window.__ttHtp || []; '
@@ -2185,7 +2199,7 @@ def import_page():
                         _hattid_btn.set_text(tr('⚡ With Hattid'))
                         running = bool(state.get('portal_running'))
                         _wage_btn.set_visibility(no_wage > 0 and not running)
-                        _hattid_btn.set_visibility(no_wage > 0 and not running)
+                        _hattid_btn.set_visibility(False)      # (one button since Dec 2026: Portal, then Hattid)
                         try:
                             n_pos = len(position_checks(rows)) if POSITION_CHECK_ENABLED else 0
                         except Exception:
@@ -3289,6 +3303,7 @@ def import_page():
                                                         and all(w in ('error', 'timeout') for w in answered):
                                                     probe['down'] = True
                                                     state['portal_stop'] = True
+                                                    state['portal_down'] = True
                                         left_n = sum(1 for q in pending if tries[q] < rnd and why_of.get(q) != 'unknown')
                                         _status(tr('round {a}/{b}').format(a=rnd, b=PORTAL_ROUNDS)
                                                 + (' · ' + tr('{n} to go').format(n=left_n) if rnd > 1 and left_n else ''))
@@ -3331,6 +3346,7 @@ def import_page():
                                             health['down'] = True           # no answer for any: not working right now
                                             probe['down'] = True
                                             state['portal_stop'] = True
+                                            state['portal_down'] = True
                                         elif all(w == 'unknown' for w in whys):
                                             health['hidden_all'] = True     # it answers, but hides them: the walk can
                                     flags['label'] = None
@@ -3559,7 +3575,27 @@ def import_page():
                                 _no_wage_before = {str(int(_f(r.get('PlayerID'), 0))) for r in state['rows']
                                                    if 'Loon' in missing_set(r)}
                             try:
-                                return await _portal_wages_run(e, mode=mode, only=only)
+                                if mode != 'both':
+                                    return await _portal_wages_run(e, mode=mode, only=only)
+                                # One button (Dec 2026): the Portal first (exact last-match position), then Hattid for
+                                # everyone still without a wage (also when the Portal is down). ⏹ Stop stops both.
+                                state['portal_down'] = False
+                                await _portal_wages_run(e, mode='portal', only=only)
+                                if state.get('portal_user_stop'):
+                                    return None                     # you pressed Stop (portal_stop itself is cleared when a run ends)
+                                state['portal_stop'] = False
+                                left = {int(_f(r.get('PlayerID'), 0)) for r in state['rows'] if 'Loon' in missing_set(r)}
+                                if only is not None:
+                                    left &= set(only)
+                                left.discard(0)
+                                if left:
+                                    _ptxt = progress_label.text       # the Portal's own result stays on screen too
+                                    r = await _portal_wages_run(None, mode='hattid', only=left)
+                                    if _ptxt and _ptxt not in (progress_label.text or ''):
+                                        progress_label.set_text(_ptxt + '\n' + (progress_label.text or ''))
+                                        progress_label.style('white-space: pre-line;')
+                                    return r
+                                return None
                             finally:
                                 state['portal_running'] -= 1
                                 if not state['portal_running']:
@@ -3596,18 +3632,20 @@ def import_page():
                         ui.label('Fill in what the file is missing, in this order:').classes('text-xs text-gray-400')
                         with ui.row().classes('items-center gap-2 flex-wrap'):
                             _step_chip(1)
-                            _pbtn = ui.button('🌐 Wage & position from Hattrick Portal', on_click=portal_wages).props('outline sm')
+                            _pbtn = ui.button(tr('🌐 Wage & position (Portal, then Hattid)'),
+                                              on_click=lambda e: portal_wages(e, mode='both')).props('outline sm').mark('portal-both')
                             # the click opens one tab for the Portal pages; the app sends that same tab to each next player
                             _pbtn.on('click', js_handler='() => { const u = window.__ttHtp || []; '
                                                          'if (u.length) window.__ttHtpWin = window.open(u[0], "ttHtp"); '
                                                          + ASK_NOTIFY_JS + ' }')
-                            # the alternative when the Portal doesn't work: wage and general position from Hattid
-                            ui.button(tr('⚡ Wage & position from Hattid'),
-                                      on_click=lambda e: portal_wages(e, mode='hattid')).props('outline sm') \
-                                .on('click', js_handler='() => { ' + ASK_NOTIFY_JS + ' }')   # (may we tell you when it's done?)
                             ui.label(tr('or fill them in yourself with ✏️')).classes('text-xs text-gray-400')
-                        ui.label(tr('🌐 Portal: exact position from his last match (log in on the Portal first). ⚡ Hattid: '
-                                    'fast, everyone, but only the general position (check it).')) \
+                            # (never shown: only Hattid, for the tests of that step; the page has the one button above)
+                            ui.button('', on_click=lambda e: portal_wages(e, mode='hattid')).mark('hattid-only') \
+                                .set_visibility(False)
+                            ui.button('', on_click=lambda e: portal_wages(e, mode='portal')).mark('portal-only') \
+                                .set_visibility(False)
+                        ui.label(tr('First the Portal: exact position from his last match (log in on the Portal first). '
+                                    'Who it misses gets wage and general position from Hattid (check those).')) \
                             .classes('text-xs text-gray-500 pl-8')
                         def _set_refresh(e):
                             state['portal_refresh'] = bool(e.value)

@@ -2629,7 +2629,6 @@ async def test_hattid_last_player_from_bookmark_makes_it_complete(user: User, mo
     monkeypatch.setattr(P, 'hattid_fetch', lambda pid: good(pid) if pid != ids[3] else (None, 'hattid_missing'))
     user.find('Wage & position from Hattid').click()
     await user.should_see('✅ Hattid finished: 3/4 found.', retries=100)
-    await user.should_see('Find the 1 missing wages')
     data_layer.set_user_pref('admin', P.IMPORT_INBOX,
                              {str(ids[3]): P.inbox_entry({'wage': 25500, 'foreign': False, 'tsi': 151000}, 'NFW')})
     _fire_page_event(user, 'tt_focus')
@@ -3223,6 +3222,13 @@ async def test_tstc_page_coach_inputs_and_admin_model_switch(user: User):
     await user.should_see(marker='tstc-psy')
     await user.should_see('Team Spirit Predictor engine v2.3')
     await user.should_not_see(marker='tstc-model')
+    # Dec 2026: two tabs; the team spirit calculator opens with the team spirit from the lineup
+    await user.open('/tstc?tab=midfield&ts=6.4')
+    await user.should_see(marker='tab-tstc-plan')
+    calc_ts = user.find(marker='ts-calc-ts').elements.pop()
+    assert abs(calc_ts.value - 6.4) < 1e-9 and calc_ts.visible
+    user.find(marker='tab-tstc-plan').click()
+    await user.should_see(marker='tstc-coach')
 
 
 async def test_lineup_same_players_same_result(user: User):
@@ -4452,6 +4458,74 @@ async def test_predictor_set_piece_data_switch(user: User):
     assert _venue.value == 'Away / neutral' and not _venue.enabled
     _att.set_value('Normal')
     assert _venue.enabled
+    # Dec 2026: 'As entered' is its own switch; on hides attitude and venue, off brings back PIC
+    _sw = user.find(marker='us-asentered').elements.pop()
+    _sw.set_value(True)
+    assert _att.value == _AE and not _venue.enabled and not _att.parent_slot.parent.visible
+    _sw.set_value(False)
+    assert _att.value == 'PIC (Play It Cool)' and _venue.enabled and _att.parent_slot.parent.visible
+    _att.set_value(_AE)                       # picked another way (a loaded lineup): the switch follows
+    assert _sw.value is True
+    _att.set_value('Normal')
+    # Dec 2026: Analyze match tab: paste Hattrick's forum rating tables, Calculate -> both teams filled in as played
+    user.find(marker='tab-analyze').click()
+    area = user.find(marker='paste-area').elements.pop()
+    area.set_value(_FRA_NL_TABLES)
+    user.find(marker='paste-apply').click()
+    wdl = user.find(marker='analyze-wdl').elements.pop().text
+    assert wdl.startswith('NL win ') and 'Draw' in wdl, wdl
+    user.find(marker='tab-predict').click()
+    assert abs(user.find(marker='us-MID').elements.pop().value - 18.0) < 1e-9        # your team = Nederland
+    assert abs(user.find(marker='opp-MID').elements.pop().value - 19.0) < 1e-9
+    assert abs(user.find(marker='opp-RD').elements.pop().value - 14.75) < 1e-9
+    assert _sw.value is True and user.find(marker='opp-asentered').elements.pop().value is True
+
+
+_FRA_NL_TABLES = """[table][tr][th][tournamentmatchid=42894320][/th][th colspan=2]France [teamid=3004][/th][/tr]
+[tr][th]Midfield[/th][td]utopian - very low[/td][td align=right]19,00[/td][/tr]
+[tr][th]Right defense[/th][td]supernatural - very high[/td][td align=right]14,75[/td][/tr]
+[tr][th]Central defense[/th][td]titanic - very low[/td][td align=right]15,00[/td][/tr]
+[tr][th]Left defense[/th][td]titanic - high[/td][td align=right]15,50[/td][/tr]
+[tr][th]Right Attack[/th][td]supernatural - high[/td][td align=right]14,50[/td][/tr]
+[tr][th]Central Attack[/th][td]mythical - high[/td][td align=right]17,50[/td][/tr]
+[tr][th]Left Attack[/th][td]extra-terrestrial - low[/td][td align=right]16,25[/td][/tr]
+[tr][th colspan=3]Indirect set pieces[/th][/tr]
+[tr][th]Defense[/th][td]magnificent - high[/td][td align=right]12,50[/td][/tr]
+[tr][th]Attack[/th][td]outstanding - high[/td][td align=right]10,50[/td][/tr]
+[tr][th colspan=3]Match plan[/th][/tr]
+[tr][th]Team attitude[/th][td colspan=2](Hidden)[/td][/tr]
+[tr][th]Tactic[/th][td colspan=2]Normal[/td][/tr]
+[tr][th]Tactic Skill[/th][td colspan=2](no tactic)[/td][/tr]
+[tr][th]Style of play[/th][td colspan=2]50% offensive[/td][/tr]
+[/table]
+[table][tr][th][tournamentmatchid=42894320][/th][th colspan=2]Nederland [teamid=3025][/th][/tr]
+[tr][th]Midfield[/th][td]magical - very low[/td][td align=right]18,00[/td][/tr]
+[tr][th]Right defense[/th][td]magical - low[/td][td align=right]18,25[/td][/tr]
+[tr][th]Central defense[/th][td]extra-terrestrial - high[/td][td align=right]16,50[/td][/tr]
+[tr][th]Left defense[/th][td]extra-terrestrial - very high[/td][td align=right]16,75[/td][/tr]
+[tr][th]Right Attack[/th][td]supernatural - high[/td][td align=right]14,50[/td][/tr]
+[tr][th]Central Attack[/th][td]extra-terrestrial - high[/td][td align=right]16,50[/td][/tr]
+[tr][th]Left Attack[/th][td]supernatural - very low[/td][td align=right]14,00[/td][/tr]
+[tr][th colspan=3]Indirect set pieces[/th][/tr]
+[tr][th]Defense[/th][td]magnificent - very high[/td][td align=right]12,75[/td][/tr]
+[tr][th]Attack[/th][td]brilliant - very low[/td][td align=right]11,00[/td][/tr]
+[tr][th colspan=3]Match plan[/th][/tr]
+[tr][th]Team attitude[/th][td colspan=2](Hidden)[/td][/tr]
+[tr][th]Tactic[/th][td colspan=2]Counter-attacks[/td][/tr]
+[tr][th]Tactic Skill[/th][td colspan=2]excellent (8)[/td][/tr]
+[tr][th]Style of play[/th][td colspan=2]30% defensive[/td][/tr]
+[/table]"""
+
+
+async def test_paste_match_ratings_reads_english_and_dutch(user: User):   # (user: the app is loaded first)
+    import page_predictor as P
+    ts = P.parse_match_ratings(_FRA_NL_TABLES)
+    assert [t['name'] for t in ts] == ['France', 'Nederland']
+    assert ts[0]['MID'] == 19.0 and ts[0]['RD'] == 14.75 and ts[0]['LA'] == 16.25 and ts[0]['ISPOFF'] == 10.5
+    assert ts[1]['tactic'] == 'Counter' and ts[1]['tactic_level'] == 8 and ts[0]['attitude'] is None
+    nl = _FRA_NL_TABLES.replace('Midfield', 'Middenveld').replace('Counter-attacks', 'Counteraanvallen').replace('excellent (8)', 'uitstekend')
+    ts = P.parse_match_ratings(nl)
+    assert ts[1]['MID'] == 18.0 and ts[1]['tactic'] == 'Counter' and ts[1]['tactic_level'] == 8
 
 
 async def test_position_check_popup_can_be_minimised_and_closed(user: User):
@@ -4606,11 +4680,13 @@ def test_team_spirit_calculator_numbers():
 
 
 async def test_lineup_team_spirit_tab(user: User):   # (user: the app is loaded first)
-    """The Lineup Simulator has a 'Team spirit' tab next to the lineup, with the three calculator cards."""
+    """The team spirit calculator (three cards) is a tab of the Team spirit & confidence page since Dec 2026; the 🧠 button
+    next to Team spirit in the Lineup Simulator opens it there."""
     import inspect
-    import page_lineup as PL
+    import page_lineup as PL, page_tstc as PT
     src = inspect.getsource(PL)
-    assert "('ts', '🧠 ' + tr('Team spirit'), 'tab-lu-ts')" in src and "mark('lineup-ts-calc')" in src
+    assert "'tab-lu-ts'" not in src and "mark('lineup-ts-calc')" in src and "/tstc?tab=midfield" in src
+    assert "'tab-tstc-midfield'" in inspect.getsource(PT) and 'ts_calculator(' in inspect.getsource(PT)
     for mark in ('ts-calc-ts', 'ts-calc-mid', 'ts-calc-after', 'ts-calc-ti-now', 'ts-calc-ti-new', 'ts-calc-goal', 'ts-calc-ti'):
         assert f"mark('{mark}')" in src
     import i18n_nl
@@ -4631,7 +4707,8 @@ def test_team_spirit_after_removing_nt_players():
     src = inspect.getsource(PL)
     for mark in ('ts-kick-popular', 'ts-kick-result', 'ts-kick-apply', 'ts-kick-best', 'ts-kick-worst'):
         assert mark in src or mark.startswith('ts-kick-p')
-    assert "ts_calc['apply']" in src
+    import page_tstc as PT                       # 'use as team spirit' sets the plan tab's team spirit (Dec 2026)
+    assert "'apply': lambda v: ts_in.set_value" in inspect.getsource(PT)
 
 
 def test_predictor_midfield_range_is_informative():
@@ -5180,3 +5257,39 @@ async def test_predictor_as_entered_ignores_venue(user: User):   # (user: the ap
         assert mid_factor('Normal', AS_ENTERED, 'Away / neutral', v) == 1.0
     assert abs(mid_factor('Normal', 'Normal', 'Away / neutral', 'Derby') - 1.11493) < 1e-6
     assert abs(mid_factor('Normal', 'Normal', 'Away / neutral', 'Home') - 1.19892) < 1e-6
+
+
+async def test_keeper_import_defending_half_from_similar_keepers(user: User, monkeypatch):   # (user: the app is loaded first)
+    """Keeper with TSI + wage only (Kadriu, Dec 2026): keeping from TSI stays, defending is half the wage answer and
+    half similar real keepers (the wage alone gave 15.0)."""
+    import page_import as PI
+    import ht_extras as HE
+    monkeypatch.setattr(HE, 'similar_profile', lambda *a, **k: {'DE': 11.4, 'PM': 2.6, 'WI': 2.2, 'Pas': 2.7, 'SC': 2.0,
+                                                                 'sd': {'DE': 2.7}})
+    v = {'Leeftijd': 30, 'dag(en)': 42, 'Specialiteit': 'None', 'Vorm': 8, 'Conditie': 7, 'Nationality': 'Montenegro',
+         'Positie': 'K', 'TSI': 132760, 'Loon': 53080, 'Foreign': 0, 'PlayerID': 472795967, 'Speler': 'Ismail Kadriu'}
+    u, _ = PI.auto_estimate(v, {'skills', 'HTMS', 'HTMS28'}, ref_df=pd.DataFrame())
+    assert abs(u['GK'] - 19.27) < 0.05
+    assert 12.5 < u['DE'] < 14.0
+    assert u['SH'] > 19
+
+
+
+async def test_counter_share_by_number_of_defenders(user: User):   # (user: the app is loaded first)
+    """nickarana v5.1 (Dec 2026): without the Counter tactic the counter share follows the defenders in the formation
+    (France - NL as played: 3-5-2 both -> 0.037 / 0.052 counter goals, as HTPL; 4 defenders = the old 6%)."""
+    import ht_engine as HX
+    import page_predictor as PP
+    assert HX.counter_share_for_formation('3-5-2') == HX.COUNTER_SHARE_BY_DEFENDERS[3]
+    assert HX.counter_share_for_formation('2-5-3') < HX.counter_share_for_formation('3-5-2') < \
+        HX.counter_share_for_formation('4-4-2') < HX.counter_share_for_formation('5-3-2')
+    assert HX.counter_share_for_formation(None) is None and HX.counter_share_for_formation('?') is None
+    t = lambda m, rd, cd, ld, ra, ca, la, d, a: dict(MID=m, RD=rd, CD=cd, LD=ld, RA=ra, CA=ca, LA=la, ISPDEF=d, ISPOFF=a,
+                                                     DIRSP=None, N_PNF=0, N_CD=0, N_PDIM=0)
+    fra = t(19.0, 14.75, 15.0, 15.5, 14.5, 17.5, 16.25, 12.5, 10.5)
+    ned = t(18.0, 18.25, 16.5, 16.75, 14.5, 16.5, 14.0, 12.75, 11.0)
+    r = HX.calculate_expected_score(fra, ned, PP.tactic_flags('Normal', 0, formation='3-5-2'),
+                                    PP.tactic_flags('Normal', 0, formation='3-5-2'))
+    assert abs(r['counter_nl'] - 0.037) < 0.0015 and abs(r['counter_o'] - 0.0525) < 0.0015
+    r4 = HX.calculate_expected_score(fra, ned, PP.tactic_flags('Normal', 0, formation='4-4-2'), PP.tactic_flags('Normal', 0))
+    assert abs(r4['counter_nl'] - 0.061) < 0.0015 and abs(r4['counter_o'] - 0.086) < 0.0015

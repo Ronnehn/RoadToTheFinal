@@ -505,8 +505,8 @@ def lineup_page(roster: str = '', load: str = ''):
         def _show_lu(key):
             for k, col in lu_parts.items():
                 col.set_visibility(k == key)
-        lu_select = tt3_tabs([('lineup', '⚽ ' + tr('Lineup'), 'tab-lu-lineup'),
-                              ('ts', '🧠 ' + tr('Team spirit'), 'tab-lu-ts')], _show_lu, aria='Lineup sections')
+        # (Dec 2026: the team spirit calculator moved to the Team spirit & confidence page, as its own tab)
+        lu_select = _show_lu
         _lu_first = len(_page_col.default_slot.children)
 
         def player_pos_display(pname):
@@ -723,9 +723,8 @@ def lineup_page(roster: str = '', load: str = ''):
                     def _name_suffix(num, names):
                         num.props(f'suffix="{tr(level_name(num.value, names))}"')
                     def _open_ts_calc():
-                        if ts_calc.get('ts') is not None:
-                            ts_calc['ts'].set_value(ts_input.value)
-                        lu_select('ts')
+                        # the calculator is on the Team spirit & confidence page (new browser tab: the lineup stays open)
+                        ui.navigate.to(f'/tstc?tab=midfield&ts={float(ts_input.value or 5.0):.2f}', new_tab=True)
                     with ts_input.add_slot('append'):
                         ui.button(icon='psychology', on_click=_open_ts_calc).props('flat dense round size=sm') \
                             .tooltip(tr('Team spirit calculator')).mark('lineup-ts-calc')
@@ -1675,11 +1674,7 @@ def lineup_page(roster: str = '', load: str = ''):
         for _c in list(_page_col.default_slot.children)[_lu_first:]:
             if _c is not lineup_part:
                 _c.move(lineup_part)
-        with ui.column().classes('w-full p-0') as ts_part:
-            ts_calc['apply'] = lambda v: ts_input.set_value(round(float(v), 2))   # 'use as team spirit' -> the lineup
-            ts_calculator(ts_calc, ts_input.value, tt_header)
-        ts_part.set_visibility(False)
-        lu_parts.update(lineup=lineup_part, ts=ts_part)
+        lu_parts.update(lineup=lineup_part)
 
 
 def ts_calculator(state, ts_start, tt_header):
@@ -1742,7 +1737,7 @@ def ts_calculator(state, ts_start, tt_header):
                 ui.button(tr('Use the middle'), on_click=lambda: _apply('mid')).props('unelevated no-caps color=primary').mark('ts-kick-apply')
                 ui.button(tr('Best case'), on_click=lambda: _apply('best')).props('flat no-caps').mark('ts-kick-best')
                 ui.button(tr('Worst case'), on_click=lambda: _apply('worst')).props('flat no-caps').mark('ts-kick-worst')
-            ui.label(tr('Sets the team spirit here and in the lineup. Source: Hattrick tips thread, "it is believed".')) \
+            ui.label(tr('Sets the team spirit here and on the first tab. Source: Hattrick tips thread, "it is believed".')) \
                 .classes('text-xs text-gray-400')
 
     def render(_=None):

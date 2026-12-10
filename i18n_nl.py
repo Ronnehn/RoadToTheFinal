@@ -1820,3 +1820,36 @@ NL.update({
     'No date in the file name (renamed?): fill in when you exported it. Empty = now. It only matters for players whose birthday was less than a week ago.':
         'Geen datum in de bestandsnaam (hernoemd?): vul in wanneer je het exporteerde. Leeg = nu. Het telt alleen voor spelers die minder dan een week geleden jarig waren.',
 })
+
+NL.update({
+    'Ratings from a match (as entered)': 'Beoordelingen uit een wedstrijd (zoals ingevuld)',
+    'On: the ratings are used exactly as typed. Attitude, home and derby change nothing.':
+        'Aan: de beoordelingen worden precies zo gebruikt als ingevuld. Houding, thuis en derby veranderen niets.',
+    '🔒 Used exactly as typed': '🔒 Precies zo gebruikt als ingevuld',
+    '📋 Paste match ratings': '📋 Wedstrijdbeoordelingen plakken',
+    'The rating tables from a Hattrick match page (forum format), English or Dutch':
+        'De beoordelingstabellen van een Hattrick-wedstrijdpagina (forumopmaak), Engels of Nederlands',
+    'No rating table found yet.': 'Nog geen beoordelingstabel gevonden.',
+    '⇄ Swap teams': '⇄ Teams wisselen', 'Fill in': 'Invullen',
+    '📋 Ratings filled in as played (as entered).': '📋 Beoordelingen ingevuld zoals gespeeld (zoals ingevuld).',
+})
+
+NL.update({
+    'Analyze match': 'Analyseer wedstrijd', '📋 Analyze match': '📋 Analyseer wedstrijd',
+    'Paste the rating tables of a match (Hattrick match page, forum format, English or Dutch).':
+        'Plak de beoordelingstabellen van een wedstrijd (Hattrick-wedstrijdpagina, forumopmaak, Engels of Nederlands).',
+    '🚀 Calculate': '🚀 Berekenen', 'Paste the rating tables first.': 'Plak eerst de beoordelingstabellen.',
+})
+
+NL.update({
+    'Sets the team spirit here and on the first tab. Source: Hattrick tips thread, "it is believed".':
+        'Zet de teamgeest hier en op het eerste tabblad. Bron: Hattrick-tipstopic, "it is believed".',
+})
+
+NL.update({
+    '🌐 Wage & position (Portal, then Hattid)': '🌐 Salaris & positie (Portal, daarna Hattid)',
+    'First the Portal: exact position from his last match (log in on the Portal first). Who it misses gets wage and general position from Hattid (check those).':
+        'Eerst de Portal: exacte positie uit zijn laatste wedstrijd (log eerst in op de Portal). Wie hij mist, krijgt salaris en globale positie van Hattid (controleer die).',
+})
+
+NL.update({'Team spirit and confidence': 'Teamgeest en zelfvertrouwen'})   # tab on the Team spirit & confidence page
